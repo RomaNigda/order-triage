@@ -1,0 +1,28 @@
+{
+  "orders": [
+    { "orderId": "1042", "shipmentId": "S-1042" },
+    { "orderId": "1043", "shipmentId": "S-1043" },
+    { "orderId": "1044", "shipmentId": null },
+    { "orderId": "1045", "shipmentId": "S-1045" }
+  ],
+  "shipments": [
+    {
+      "shipmentId": "S-1042",
+      "status": "IN_TRANSIT",
+      "promisedDeliveryDate": "2026-11-29",
+      "lastEvent": { "type": "ARRIVED_AT_HUB", "occurredAt": "2026-11-29T07:00:00Z" }
+    },
+    {
+      "shipmentId": "S-1043",
+      "status": "IN_TRANSIT",
+      "promisedDeliveryDate": "2026-12-01",
+      "lastEvent": { "type": "ARRIVED_AT_HUB", "occurredAt": "2026-11-30T08:00:00Z" }
+    },
+    {
+      "shipmentId": "S-1045",
+      "status": "IN_TRANSIT",
+      "promisedDeliveryDate": "2026-11-30",
+      "lastEvent": { "type": "ARRIVED_AT_HUB", "occurredAt": "2026-11-30T09:00:00Z" }
+    }
+  ]
+}

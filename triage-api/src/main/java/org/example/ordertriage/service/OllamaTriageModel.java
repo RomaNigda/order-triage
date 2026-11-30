@@ -6,9 +6,9 @@ import java.util.Map;
 import org.example.ordertriage.exception.DependencyUnavailableException;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.ollama.OllamaChatModel;
 import org.springframework.ai.ollama.api.OllamaChatOptions;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.stereotype.Component;
@@ -16,17 +16,18 @@ import org.springframework.stereotype.Component;
 @Component
 class OllamaTriageModel {
 
-    private static final int MAX_TOKENS = 128;
+    private static final int MAX_TOKENS = 512;
 
-    private final ChatModel chatModel;
+    private final OllamaChatModel chatModel;
 
-    OllamaTriageModel(ChatModel chatModel) {
+    OllamaTriageModel(OllamaChatModel chatModel) {
         this.chatModel = chatModel;
     }
 
     AssistantMessage chooseTool(List<Message> messages, List<ToolCallback> tools) {
-        var options = OllamaChatOptions.builder()
+        var options = chatModel.getOptions().mutate()
                 .toolCallbacks(tools)
+                .format(null)
                 .disableThinking()
                 .numPredict(MAX_TOKENS)
                 .build();
@@ -34,7 +35,7 @@ class OllamaTriageModel {
     }
 
     AssistantMessage decide(List<Message> messages, Map<String, Object> schema) {
-        var options = OllamaChatOptions.builder()
+        var options = chatModel.getOptions().mutate()
                 .toolCallbacks(List.of())
                 .format(schema)
                 .disableThinking()

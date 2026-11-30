@@ -43,3 +43,33 @@ boolean overdue = LocalDate.now(clock).isAfter(promisedDeliveryDate);
 `ticketId` у результаті збігається з ідентифікатором у запиті. `traceId` генерується для кожного запиту та повертається також у разі помилки. Кожній категорії відповідає одна дія оператора, яку фіксує схема результату.
 
 У `scenarios.json` поле `dataFile` посилається на [замовлення й відправлення MCP-сервера](../../order-mcp-server/src/main/resources/order-fixtures.json). Поля `request` та `expected.body` містять приклади JSON, `expected.toolCalls` задає порядок спроб MCP-викликів, а `setup` описує підставну відповідь або збій для тесту. У прикладах `traceId` має фіксоване значення для читабельності. У тесті API перевіряємо формат фактичного `traceId` і відповідність записам у логах.
+
+## Локальний запуск MCP
+
+З кореня репозиторію зберіть обидва модулі й запустіть тести. Інтеграційний тест MCP використовує випадковий локальний порт і перевіряє список інструментів та ланцюжок `get_order` → `get_shipment`.
+
+```sh
+./mvnw verify
+```
+
+Запустіть сервер даних у першому терміналі. Він слухає `127.0.0.1:8081` і публікує `/mcp` через Streamable HTTP із протоколом MCP `2026-07-28`.
+
+```sh
+java -jar order-mcp-server/target/order-mcp-server-0.0.1-SNAPSHOT.jar
+```
+
+У другому терміналі запустіть REST API. Типова адреса MCP уже задана, таймаут одного виклику становить 3 секунди. Для іншої адреси або тривалості задайте `triage.mcp.endpoint` і `triage.mcp.timeout`.
+
+```sh
+java -jar triage-api/target/triage-api-0.0.1-SNAPSHOT.jar
+```
+
+У третьому терміналі надішліть тікет. Після обіцяної дати 29.11.2026 відповідь для `#1042` містить `DELIVERY_DELAYED` і `CONTACT_CARRIER`. За відсутнього замовлення сервер повертає `lookupStatus: NOT_FOUND`, і API дає `200 ORDER_NOT_FOUND`. Після зупинки MCP цей самий запит із номером дає `503 DEPENDENCY_UNAVAILABLE`.
+
+```sh
+curl -sS -H 'Content-Type: application/json' \
+  --data '{"ticketId":"DEMO-1042","message":"Посилка не приїхала, замовлення #1042"}' \
+  http://127.0.0.1:8080/triage
+```
+
+На етапі 3 порядок викликів визначає Java. Вибір інструментів моделлю входить до етапу 4.

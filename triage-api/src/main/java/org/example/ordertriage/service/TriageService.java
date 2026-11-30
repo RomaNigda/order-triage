@@ -1,12 +1,12 @@
 package org.example.ordertriage.service;
 
 import java.util.List;
-import java.util.UUID;
 import java.util.regex.Pattern;
 
 import org.example.ordertriage.dto.TriageRequest;
 import org.example.ordertriage.dto.TriageResponse;
 import org.example.ordertriage.model.TriageCategory;
+import org.example.ordertriage.trace.TriageTrace;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -23,7 +23,7 @@ public class TriageService {
         this.agent = agent;
     }
 
-    public TriageResponse triage(TriageRequest request) {
+    public TriageResponse triage(TriageRequest request, TriageTrace trace) {
         List<String> orderIds = ORDER_ID.matcher(request.message()).results()
                 .map(match -> match.group(1))
                 .distinct()
@@ -31,20 +31,21 @@ public class TriageService {
                 .toList();
 
         if (orderIds.isEmpty()) {
-            return response(request, null, TriageCategory.MISSING_ORDER_ID,
+            return response(request, trace, null, TriageCategory.MISSING_ORDER_ID,
                     "У повідомленні немає номера замовлення.");
         }
         if (orderIds.size() > 1) {
-            return response(request, null, TriageCategory.AMBIGUOUS_ORDER_ID,
+            return response(request, trace, null, TriageCategory.AMBIGUOUS_ORDER_ID,
                     "У повідомленні є кілька різних номерів замовлення.");
         }
 
         String orderId = orderIds.getFirst();
         DeliveryRules.Decision decision = agent.triage(orderId, request.message());
-        return response(request, orderId, decision.category(), decision.reason());
+        return response(request, trace, orderId, decision.category(), decision.reason());
     }
 
-    private TriageResponse response(TriageRequest request, String orderId, TriageCategory category, String reason) {
-        return new TriageResponse(request.ticketId(), orderId, category, reason, category.nextAction(), UUID.randomUUID());
+    private TriageResponse response(
+            TriageRequest request, TriageTrace trace, String orderId, TriageCategory category, String reason) {
+        return new TriageResponse(request.ticketId(), orderId, category, reason, category.nextAction(), trace.id());
     }
 }

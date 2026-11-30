@@ -6,6 +6,7 @@ import java.util.Map;
 
 import io.modelcontextprotocol.modern.McpSchema;
 import io.modelcontextprotocol.modern.client.McpSyncClient;
+import org.example.ordertriage.trace.TriageTrace;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -19,12 +20,14 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -119,12 +122,24 @@ class TriageApiTests {
                 .andExpect(jsonPath("$.traceId").value(matchesPattern(TRACE_ID)));
     }
 
+    @Test
+    void assignsDifferentTraceIdsToSeparateRequests() throws Exception {
+        var first = sendTicket("Посилка не приїхала").andReturn().getResponse();
+        var second = sendTicket("Посилка не приїхала").andReturn().getResponse();
+
+        assertThat(first.getHeader(TriageTrace.RESPONSE_HEADER))
+                .isNotEqualTo(second.getHeader(TriageTrace.RESPONSE_HEADER));
+    }
+
     private ResultActions sendTicket(String message) throws Exception {
         return sendJson("{\"ticketId\":\"T-001\",\"message\":\"%s\"}".formatted(message));
     }
 
     private ResultActions sendJson(String body) throws Exception {
-        return mvc.perform(post("/triage").contentType(MediaType.APPLICATION_JSON).content(body));
+        return mvc.perform(post("/triage").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(header().string(TriageTrace.RESPONSE_HEADER, matchesPattern(TRACE_ID)))
+                .andExpect(result -> jsonPath("$.traceId")
+                        .value(result.getResponse().getHeader(TriageTrace.RESPONSE_HEADER)).match(result));
     }
 
     private McpSchema.Tool toolDefinition(String name) {

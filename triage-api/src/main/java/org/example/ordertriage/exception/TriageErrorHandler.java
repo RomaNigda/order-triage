@@ -1,10 +1,10 @@
 package org.example.ordertriage.exception;
 
-import java.util.UUID;
-
+import jakarta.servlet.http.HttpServletRequest;
 import org.example.ordertriage.controller.TriageController;
 import org.example.ordertriage.dto.TriageError;
 import org.example.ordertriage.dto.TriageError.Code;
+import org.example.ordertriage.trace.TriageTrace;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -16,20 +16,24 @@ class TriageErrorHandler {
 
     @ExceptionHandler(InvalidTriageRequestException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    TriageError invalidRequest(InvalidTriageRequestException error) {
-        return new TriageError(Code.INVALID_REQUEST, error.getMessage(), UUID.randomUUID());
+    TriageError invalidRequest(InvalidTriageRequestException error, HttpServletRequest request) {
+        return new TriageError(Code.INVALID_REQUEST, error.getMessage(), trace(request).id());
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    TriageError malformedJson() {
-        return new TriageError(Code.INVALID_REQUEST, "Очікується коректний JSON.", UUID.randomUUID());
+    TriageError malformedJson(HttpServletRequest request) {
+        return new TriageError(Code.INVALID_REQUEST, "Очікується коректний JSON.", trace(request).id());
     }
 
     @ExceptionHandler(DependencyUnavailableException.class)
     @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
-    TriageError dependencyUnavailable() {
+    TriageError dependencyUnavailable(HttpServletRequest request) {
         return new TriageError(Code.DEPENDENCY_UNAVAILABLE,
-                "Сервіс обробки тікетів тимчасово недоступний.", UUID.randomUUID());
+                "Сервіс обробки тікетів тимчасово недоступний.", trace(request).id());
+    }
+
+    private TriageTrace trace(HttpServletRequest request) {
+        return (TriageTrace) request.getAttribute(TriageTrace.REQUEST_ATTRIBUTE);
     }
 }

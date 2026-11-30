@@ -58,13 +58,27 @@ boolean overdue = LocalDate.now(clock).isAfter(promisedDeliveryDate);
 java -jar order-mcp-server/target/order-mcp-server-0.0.1-SNAPSHOT.jar
 ```
 
-У другому терміналі запустіть REST API. Типова адреса MCP уже задана, таймаут одного виклику становить 3 секунди. Для іншої адреси або тривалості задайте `triage.mcp.endpoint` і `triage.mcp.timeout`.
+## Локальний запуск тріажу з Ollama
+
+Залиште MCP-сервер запущеним. Якщо локальний сервіс Ollama ще не працює, запустіть його в окремому терміналі.
+
+```sh
+ollama serve
+```
+
+Завантажте модель, яку використовує демо.
+
+```sh
+ollama pull qwen3:4b
+```
+
+Запустіть REST API в окремому терміналі. Типові адреси залежностей — `http://127.0.0.1:11434` для Ollama та `http://127.0.0.1:8081/mcp` для MCP.
 
 ```sh
 java -jar triage-api/target/triage-api-0.0.1-SNAPSHOT.jar
 ```
 
-У третьому терміналі надішліть тікет. Після обіцяної дати 29.11.2026 відповідь для `#1042` містить `DELIVERY_DELAYED` і `CONTACT_CARRIER`. За відсутнього замовлення сервер повертає `lookupStatus: NOT_FOUND`, і API дає `200 ORDER_NOT_FOUND`. Після зупинки MCP цей самий запит із номером дає `503 DEPENDENCY_UNAVAILABLE`.
+Надішліть тікет із номером. Після обіцяної дати 29.11.2026 відповідь для `#1042` містить `DELIVERY_DELAYED` і `CONTACT_CARRIER`.
 
 ```sh
 curl -sS -H 'Content-Type: application/json' \
@@ -72,4 +86,14 @@ curl -sS -H 'Content-Type: application/json' \
   http://127.0.0.1:8080/triage
 ```
 
-На етапі 3 порядок викликів визначає Java. Вибір інструментів моделлю входить до етапу 4.
+Надішліть тікет без номера. API поверне `MISSING_ORDER_ID` і `REQUEST_ORDER_ID` без звернень до Ollama або MCP.
+
+```sh
+curl -sS -H 'Content-Type: application/json' \
+  --data '{"ticketId":"DEMO-NO-ID","message":"Посилка не приїхала"}' \
+  http://127.0.0.1:8080/triage
+```
+
+Для тікета з однозначним номером API отримує описи інструментів через `tools/list`. Модель пропонує до двох MCP-викликів. Java перевіряє назви й аргументи, виконує допустимі запити і просить модель класифікувати підтверджені дані, включно з ознакою прострочення, обчисленою з обіцяної дати. На весь тріаж є до трьох звернень до Ollama та 45 секунд. Для налаштування використовуйте `triage.agent.timeout`, `triage.mcp.endpoint`, `triage.mcp.timeout` і `spring.ai.ollama.base-url`.
+
+Java перевіряє остаточні `category` та `nextAction` за [схемою рішення моделі](../../triage-api/src/main/resources/model-decision.schema.json) і зіставляє їх із правилами доставки. Невалідний або суперечливий висновок дає `200 REVIEW_REQUIRED`. Якщо зупинити MCP і повторити запит із номером, API поверне `503 DEPENDENCY_UNAVAILABLE`.

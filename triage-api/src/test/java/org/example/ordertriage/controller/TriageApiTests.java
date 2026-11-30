@@ -8,12 +8,15 @@ import io.modelcontextprotocol.modern.McpSchema;
 import io.modelcontextprotocol.modern.client.McpSyncClient;
 import org.example.ordertriage.trace.TriageTrace;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.ollama.OllamaChatModel;
 import org.springframework.ai.ollama.api.OllamaChatOptions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -33,6 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class TriageApiTests {
 
     private static final String TRACE_ID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
@@ -129,6 +133,20 @@ class TriageApiTests {
 
         assertThat(first.getHeader(TriageTrace.RESPONSE_HEADER))
                 .isNotEqualTo(second.getHeader(TriageTrace.RESPONSE_HEADER));
+    }
+
+    @Test
+    void logsZeroToolCallsWithTheResponseTraceIdAndWithoutTicketText(CapturedOutput output) throws Exception {
+        String privateText = "Текст тікета для перевірки журналу";
+        var response = sendTicket(privateText).andExpect(status().isOk()).andReturn().getResponse();
+        String traceId = response.getHeader(TriageTrace.RESPONSE_HEADER);
+
+        assertThat(output.getOut().lines()
+                .filter(line -> line.contains("\"traceId\":\"" + traceId + "\""))
+                .toList()).singleElement().satisfies(line -> assertThat(line)
+                .contains("\"event\":\"triage_completed\"", "\"ticketId\":\"T-001\"",
+                        "\"category\":\"MISSING_ORDER_ID\"", "\"status\":200", "\"toolCalls\":0", "\"durationMs\":")
+                .doesNotContain(privateText));
     }
 
     private ResultActions sendTicket(String message) throws Exception {

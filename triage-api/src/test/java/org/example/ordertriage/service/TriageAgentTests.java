@@ -12,6 +12,7 @@ import java.util.concurrent.TimeoutException;
 import org.example.ordertriage.exception.DependencyUnavailableException;
 import org.example.ordertriage.model.DeliveryEvidence;
 import org.example.ordertriage.model.TriageCategory;
+import org.example.ordertriage.trace.TriageTrace;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,6 +28,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -39,6 +41,7 @@ class TriageAgentTests {
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
             .build();
+    private final TriageTrace trace = new TriageTrace();
     private final OllamaTriageModel model = mock(OllamaTriageModel.class);
     private final McpDeliveryLookup tools = mock(McpDeliveryLookup.class);
     private final DeliveryRules rules = new DeliveryRules(Clock.fixed(
@@ -57,14 +60,14 @@ class TriageAgentTests {
         when(model.decide(anyList(), anyMap())).thenReturn(reply(
                 "{\"category\":\"DELIVERY_DELAYED\",\"nextAction\":\"CONTACT_CARRIER\"}"));
 
-        var decision = agent.triage("1042", "Не отримав посилку #1042");
+        var decision = agent.triage("1042", "Не отримав посилку #1042", trace);
 
         assertThat(decision.category()).isEqualTo(TriageCategory.DELIVERY_DELAYED);
         assertThat(decision.reason()).contains("29.11.2026");
         var calls = inOrder(tools);
         calls.verify(tools).describeTools();
-        calls.verify(tools).getOrder("1042");
-        calls.verify(tools).getShipment("S-2000");
+        calls.verify(tools).getOrder("1042", trace);
+        calls.verify(tools).getShipment("S-2000", trace);
         calls.verifyNoMoreInteractions();
         verify(model).chooseTool(argThat(messages -> messages.getLast() instanceof ToolResponseMessage response
                 && response.getResponses().getFirst().responseData().contains("S-2000")), anyList());
@@ -80,9 +83,9 @@ class TriageAgentTests {
     void refusesInvalidOrderArguments(String arguments) {
         when(model.chooseTool(anyList(), anyList())).thenReturn(proposal("get_order", arguments));
 
-        assertThat(agent.triage("1042", "Не отримав #1042").category()).isEqualTo(TriageCategory.REVIEW_REQUIRED);
-        verify(tools, never()).getOrder(anyString());
-        verify(tools, never()).getShipment(anyString());
+        assertThat(agent.triage("1042", "Не отримав #1042", trace).category()).isEqualTo(TriageCategory.REVIEW_REQUIRED);
+        verify(tools, never()).getOrder(anyString(), eq(trace));
+        verify(tools, never()).getShipment(anyString(), eq(trace));
         verify(model, never()).decide(anyList(), anyMap());
     }
 
@@ -92,9 +95,9 @@ class TriageAgentTests {
                 toolCall("get_order", "{\"orderId\":\"1042\"}"),
                 toolCall("get_shipment", "{\"shipmentId\":\"S-2000\"}"))).build());
 
-        assertThat(agent.triage("1042", "Не отримав #1042").category()).isEqualTo(TriageCategory.REVIEW_REQUIRED);
-        verify(tools, never()).getOrder(anyString());
-        verify(tools, never()).getShipment(anyString());
+        assertThat(agent.triage("1042", "Не отримав #1042", trace).category()).isEqualTo(TriageCategory.REVIEW_REQUIRED);
+        verify(tools, never()).getOrder(anyString(), eq(trace));
+        verify(tools, never()).getShipment(anyString(), eq(trace));
     }
 
     @Test
@@ -102,8 +105,8 @@ class TriageAgentTests {
         when(model.chooseTool(anyList(), anyList())).thenReturn(reply(
                 "{\"category\":\"DELIVERY_DELAYED\",\"nextAction\":\"CONTACT_CARRIER\"}"));
 
-        assertThat(agent.triage("1042", "Не отримав #1042").category()).isEqualTo(TriageCategory.REVIEW_REQUIRED);
-        verify(tools, never()).getOrder(anyString());
+        assertThat(agent.triage("1042", "Не отримав #1042", trace).category()).isEqualTo(TriageCategory.REVIEW_REQUIRED);
+        verify(tools, never()).getOrder(anyString(), eq(trace));
         verify(model, never()).decide(anyList(), anyMap());
     }
 
@@ -114,21 +117,21 @@ class TriageAgentTests {
                 proposal("get_order", "{\"orderId\":\"1042\"}"),
                 proposal("get_shipment", "{\"shipmentId\":\"S-1042\"}"));
 
-        assertThat(agent.triage("1042", "Не отримав #1042").category()).isEqualTo(TriageCategory.REVIEW_REQUIRED);
-        verify(tools, never()).getShipment(anyString());
+        assertThat(agent.triage("1042", "Не отримав #1042", trace).category()).isEqualTo(TriageCategory.REVIEW_REQUIRED);
+        verify(tools, never()).getShipment(anyString(), eq(trace));
     }
 
     @Test
     void confirmsMissingOrderWithoutMakingShipmentCall() {
         when(model.chooseTool(anyList(), anyList())).thenReturn(proposal("get_order", "{\"orderId\":\"1042\"}"));
-        when(tools.getOrder("1042")).thenReturn(new McpDeliveryLookup.OrderResult(
+        when(tools.getOrder("1042", trace)).thenReturn(new McpDeliveryLookup.OrderResult(
                 mapper.readTree("{\"lookupStatus\":\"NOT_FOUND\",\"orderId\":\"1042\"}"), null,
                 DeliveryEvidence.Order.NOT_FOUND));
         when(model.decide(anyList(), anyMap())).thenReturn(reply(
                 "{\"category\":\"ORDER_NOT_FOUND\",\"nextAction\":\"VERIFY_ORDER_ID\"}"));
 
-        assertThat(agent.triage("1042", "Не отримав #1042").category()).isEqualTo(TriageCategory.ORDER_NOT_FOUND);
-        verify(tools, never()).getShipment(anyString());
+        assertThat(agent.triage("1042", "Не отримав #1042", trace).category()).isEqualTo(TriageCategory.ORDER_NOT_FOUND);
+        verify(tools, never()).getShipment(anyString(), eq(trace));
     }
 
     @ParameterizedTest
@@ -141,7 +144,7 @@ class TriageAgentTests {
         arrangeDelayedShipment();
         when(model.decide(anyList(), anyMap())).thenReturn(reply(response));
 
-        assertThat(agent.triage("1042", "Не отримав #1042").category()).isEqualTo(TriageCategory.REVIEW_REQUIRED);
+        assertThat(agent.triage("1042", "Не отримав #1042", trace).category()).isEqualTo(TriageCategory.REVIEW_REQUIRED);
     }
 
     @Test
@@ -152,10 +155,10 @@ class TriageAgentTests {
         });
         var shortLivedAgent = new TriageAgent(model, tools, rules, schema, mapper, Duration.ofMillis(200));
         try {
-            assertThatThrownBy(() -> shortLivedAgent.triage("1042", "Не отримав #1042"))
+            assertThatThrownBy(() -> shortLivedAgent.triage("1042", "Не отримав #1042", trace))
                     .isInstanceOf(DependencyUnavailableException.class)
                     .hasCauseInstanceOf(TimeoutException.class);
-            verify(tools, never()).getOrder(anyString());
+            verify(tools, never()).getOrder(anyString(), eq(trace));
         }
         finally {
             shortLivedAgent.shutdown();
@@ -163,7 +166,7 @@ class TriageAgentTests {
     }
 
     private void arrangeOrder() {
-        when(tools.getOrder("1042")).thenReturn(new McpDeliveryLookup.OrderResult(
+        when(tools.getOrder("1042", trace)).thenReturn(new McpDeliveryLookup.OrderResult(
                 mapper.readTree("{\"lookupStatus\":\"FOUND\",\"orderId\":\"1042\",\"shipmentId\":\"S-2000\"}"),
                 "S-2000", DeliveryEvidence.Order.UNVERIFIED));
     }
@@ -173,7 +176,7 @@ class TriageAgentTests {
         when(model.chooseTool(anyList(), anyList())).thenReturn(
                 proposal("get_order", "{\"orderId\":\"1042\"}"),
                 proposal("get_shipment", "{\"shipmentId\":\"S-2000\"}"));
-        when(tools.getShipment("S-2000")).thenReturn(new McpDeliveryLookup.ShipmentResult(
+        when(tools.getShipment("S-2000", trace)).thenReturn(new McpDeliveryLookup.ShipmentResult(
                 mapper.readTree("""
                         {"lookupStatus":"FOUND","shipmentId":"S-2000","status":"IN_TRANSIT",
                          "promisedDeliveryDate":"2026-11-29"}

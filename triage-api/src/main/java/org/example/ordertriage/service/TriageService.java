@@ -40,7 +40,7 @@ public class TriageService {
         }
 
         String orderId = orderIds.getFirst();
-        DeliveryRules.Decision decision = agent.triage(orderId, request.message());
+        DeliveryRules.Decision decision = agent.triage(orderId, request.message(), trace);
         return response(request, trace, orderId, decision.category(), decision.reason());
     }
 

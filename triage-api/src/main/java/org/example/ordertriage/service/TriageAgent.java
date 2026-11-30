@@ -14,6 +14,7 @@ import jakarta.annotation.PreDestroy;
 import org.example.ordertriage.exception.DependencyUnavailableException;
 import org.example.ordertriage.model.DeliveryEvidence;
 import org.example.ordertriage.model.TriageCategory;
+import org.example.ordertriage.trace.TriageTrace;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -71,9 +72,9 @@ class TriageAgent {
         this.timeout = timeout;
     }
 
-    DeliveryRules.Decision triage(String orderId, String ticket) {
+    DeliveryRules.Decision triage(String orderId, String ticket, TriageTrace trace) {
         long deadline = System.nanoTime() + timeout.toNanos();
-        var task = executor.submit(() -> run(orderId, ticket, deadline));
+        var task = executor.submit(() -> run(orderId, ticket, deadline, trace));
         try {
             return task.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
         }
@@ -102,7 +103,7 @@ class TriageAgent {
         executor.shutdownNow();
     }
 
-    private DeliveryRules.Decision run(String orderId, String ticket, long deadline) {
+    private DeliveryRules.Decision run(String orderId, String ticket, long deadline, TriageTrace trace) {
         checkDeadline(deadline);
         var descriptions = tools.describeTools();
         List<Message> conversation = new ArrayList<>();
@@ -118,7 +119,7 @@ class TriageAgent {
         }
 
         checkDeadline(deadline);
-        var order = tools.getOrder(orderId);
+        var order = tools.getOrder(orderId, trace);
         if (order.shipmentId() == null) {
             return confirmDecision(order.evidence(), order.content(), null, deadline);
         }
@@ -134,7 +135,7 @@ class TriageAgent {
         }
 
         checkDeadline(deadline);
-        var shipment = tools.getShipment(order.shipmentId());
+        var shipment = tools.getShipment(order.shipmentId(), trace);
         return confirmDecision(shipment.evidence(), order.content(), shipment.content(), deadline);
     }
 

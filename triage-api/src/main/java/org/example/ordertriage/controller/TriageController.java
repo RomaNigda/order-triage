@@ -23,6 +23,10 @@ public class TriageController {
 
     @PostMapping(path = "/triage", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     TriageResponse triage(@RequestBody JsonNode body, @RequestAttribute(TriageTrace.REQUEST_ATTRIBUTE) TriageTrace trace) {
-        return service.triage(TriageRequest.fromJson(body), trace);
+        var request = TriageRequest.fromJson(body);
+        trace.setTicketId(request.ticketId());
+        var result = service.triage(request, trace);
+        trace.setCategory(result.category());
+        return result;
     }
 }

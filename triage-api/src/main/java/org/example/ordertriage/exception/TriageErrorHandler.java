@@ -17,23 +17,24 @@ class TriageErrorHandler {
     @ExceptionHandler(InvalidTriageRequestException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     TriageError invalidRequest(InvalidTriageRequestException error, HttpServletRequest request) {
-        return new TriageError(Code.INVALID_REQUEST, error.getMessage(), trace(request).id());
+        return error(request, Code.INVALID_REQUEST, error.getMessage());
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     TriageError malformedJson(HttpServletRequest request) {
-        return new TriageError(Code.INVALID_REQUEST, "Очікується коректний JSON.", trace(request).id());
+        return error(request, Code.INVALID_REQUEST, "Очікується коректний JSON.");
     }
 
     @ExceptionHandler(DependencyUnavailableException.class)
     @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
     TriageError dependencyUnavailable(HttpServletRequest request) {
-        return new TriageError(Code.DEPENDENCY_UNAVAILABLE,
-                "Сервіс обробки тікетів тимчасово недоступний.", trace(request).id());
+        return error(request, Code.DEPENDENCY_UNAVAILABLE, "Сервіс обробки тікетів тимчасово недоступний.");
     }
 
-    private TriageTrace trace(HttpServletRequest request) {
-        return (TriageTrace) request.getAttribute(TriageTrace.REQUEST_ATTRIBUTE);
+    private TriageError error(HttpServletRequest request, Code code, String message) {
+        var trace = (TriageTrace) request.getAttribute(TriageTrace.REQUEST_ATTRIBUTE);
+        trace.setErrorCode(code);
+        return new TriageError(code, message, trace.id());
     }
 }

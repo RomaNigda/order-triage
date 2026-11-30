@@ -97,3 +97,65 @@ curl -sS -H 'Content-Type: application/json' \
 Для тікета з однозначним номером API отримує описи інструментів через `tools/list`. Модель пропонує до двох MCP-викликів. Java перевіряє назви й аргументи, виконує допустимі запити і просить модель класифікувати підтверджені дані, включно з ознакою прострочення, обчисленою з обіцяної дати. На весь тріаж є до трьох звернень до Ollama та 45 секунд. Для налаштування використовуйте `triage.agent.timeout`, `triage.mcp.endpoint`, `triage.mcp.timeout` і `spring.ai.ollama.base-url`.
 
 Java перевіряє остаточні `category` та `nextAction` за [схемою рішення моделі](../../triage-api/src/main/resources/model-decision.schema.json) і зіставляє їх із правилами доставки. Невалідний або суперечливий висновок дає `200 REVIEW_REQUIRED`. Якщо зупинити MCP і повторити запит із номером, API поверне `503 DEPENDENCY_UNAVAILABLE`.
+
+## Ручне налаштування n8n
+
+Запусти MCP-сервер і Ollama за інструкціями вище. Запусти `triage-api` з виведенням журналу в термінал і файл.
+
+```sh
+java -jar triage-api/target/triage-api-0.0.1-SNAPSHOT.jar | tee /tmp/order-triage-api.log
+```
+
+### 1. Збери workflow
+
+Створи **Order Triage** і з’єднай вузли **Webhook → HTTP Request → Respond to Webhook**.
+
+| Вузол | Поле | Значення |
+|---|---|---|
+| Webhook | HTTP Method | `POST` |
+| Webhook | Path | `order-triage` |
+| Webhook | Respond | **Using 'Respond to Webhook' Node** |
+| HTTP Request | Method | `POST` |
+| HTTP Request | URL | `http://127.0.0.1:8080/triage`, якщо n8n запущено на тому самому комп’ютері. Для Docker Desktop використай `http://host.docker.internal:8080/triage`. |
+| HTTP Request | Send Body → Body Content Type → Specify Body | Увімкни **Send Body**, вибери **JSON → Using JSON** і встанови вираз `{{ $json.body }}`. |
+| HTTP Request | Options → Response | Увімкни **Include Response Headers and Status** та **Never Error**. Вибери **Response Format → JSON**. |
+| HTTP Request | Options → Timeout | `50000` мс. |
+| Respond to Webhook | Respond With → Response Body | **JSON**, вираз `{{ $json.body }}`. |
+| Respond to Webhook | Options → Response Code | Вираз `{{ $json.statusCode }}`. |
+| Respond to Webhook | Options → Response Headers | Ім’я `X-Trace-Id`, значення у режимі Expression `{{ $json.body.traceId }}`. |
+
+Для значень у подвійних фігурних дужках перемкни відповідне поле в **Expression**. **Never Error** дозволяє передати відповіді Java з HTTP-статусами `400` і `503` у вузол **Respond to Webhook**. [Webhook](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook/) · [HTTP Request](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.httprequest/) · [Respond to Webhook](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.respondtowebhook/)
+
+### 2. Перевір через webhook
+
+У вузлі **Webhook** натисни **Listen for Test Event** і надішли один запит на **Test URL**, наприклад `http://127.0.0.1:5678/webhook-test/order-triage`. Після цього опублікуй workflow через **Publish** і використовуй **Production URL** у наступних запитах.
+
+```sh
+triage_webhook_url='http://127.0.0.1:5678/webhook/order-triage'
+
+curl -sS -i -H 'Content-Type: application/json' \
+  --data '{"ticketId":"N8N-1042","message":"Посилка не приїхала, замовлення #1042"}' \
+  "$triage_webhook_url"
+
+curl -sS -i -H 'Content-Type: application/json' \
+  --data '{"ticketId":"N8N-NO-ID","message":"Посилка не приїхала"}' \
+  "$triage_webhook_url"
+
+curl -sS -i -H 'Content-Type: application/json' \
+  --data '{"ticketId":"N8N-BAD","message":""}' \
+  "$triage_webhook_url"
+```
+
+Очікувані відповіді по черзі — `200 DELIVERY_DELAYED`, `200 MISSING_ORDER_ID` і `400 INVALID_REQUEST`. Для перевірки збою залиш n8n і `triage-api` запущеними, зупини MCP-сервер та повтори перший запит. Очікувана відповідь — `503 DEPENDENCY_UNAVAILABLE`. Після перевірки запусти MCP-сервер знову.
+
+Скопіюй `traceId` із тіла кожної відповіді й звір його із заголовком `X-Trace-Id`. Встав UUID в команду пошуку в журналі Java.
+
+```sh
+rg --fixed-strings '"traceId":"ВСТАВ_UUID"' /tmp/order-triage-api.log
+```
+
+Для `#1042` очікуй два записи `mcp_tool_call` з `get_order`, `get_shipment` та `result: SUCCESS`, а також один `triage_completed` із `toolCalls: 2`. Для тікета без номера буде підсумковий запис із `toolCalls: 0`.
+
+### 3. Експортуй і перевір імпорт
+
+У меню workflow вибери **Download** і збережи файл у репозиторії як `n8n/order-triage.json`. У чистому інстансі n8n вибери **Import from File**, завантаж цей JSON, перевір URL вузла **HTTP Request**, опублікуй workflow й повтори два основні запити. [Експорт та імпорт в n8n](https://docs.n8n.io/build/manage-workflows/export-and-import.md)

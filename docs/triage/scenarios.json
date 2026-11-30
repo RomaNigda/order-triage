@@ -1,0 +1,218 @@
+{
+  "clock": {
+    "instant": "2026-11-30T10:00:00Z",
+    "zoneId": "Europe/Kyiv"
+  },
+  "orders": [
+    { "orderId": "1042", "shipmentId": "S-1042" },
+    { "orderId": "1043", "shipmentId": "S-1043" },
+    { "orderId": "1044", "shipmentId": null },
+    { "orderId": "1045", "shipmentId": "S-1045" }
+  ],
+  "shipments": [
+    {
+      "shipmentId": "S-1042",
+      "status": "IN_TRANSIT",
+      "promisedDeliveryDate": "2026-11-29",
+      "lastEvent": { "type": "ARRIVED_AT_HUB", "occurredAt": "2026-11-29T07:00:00Z" }
+    },
+    {
+      "shipmentId": "S-1043",
+      "status": "IN_TRANSIT",
+      "promisedDeliveryDate": "2026-12-01",
+      "lastEvent": { "type": "ARRIVED_AT_HUB", "occurredAt": "2026-11-30T08:00:00Z" }
+    },
+    {
+      "shipmentId": "S-1045",
+      "status": "IN_TRANSIT",
+      "promisedDeliveryDate": "2026-11-30",
+      "lastEvent": { "type": "ARRIVED_AT_HUB", "occurredAt": "2026-11-30T09:00:00Z" }
+    }
+  ],
+  "cases": [
+    {
+      "name": "delayed",
+      "request": { "ticketId": "T-001", "message": "Посилка не приїхала, замовлення #1042." },
+      "expected": {
+        "httpStatus": 200,
+        "body": {
+          "ticketId": "T-001",
+          "orderId": "1042",
+          "category": "DELIVERY_DELAYED",
+          "reason": "Обіцяна дата доставки 29.11.2026 минула, а відправлення ще в дорозі.",
+          "nextAction": "CONTACT_CARRIER",
+          "traceId": "00000000-0000-4000-8000-000000000001"
+        },
+        "toolCalls": [
+          { "name": "get_order", "arguments": { "orderId": "1042" } },
+          { "name": "get_shipment", "arguments": { "shipmentId": "S-1042" } }
+        ]
+      }
+    },
+    {
+      "name": "missing-order-id",
+      "request": { "ticketId": "T-002", "message": "Посилка не приїхала. Мій будинок 12." },
+      "expected": {
+        "httpStatus": 200,
+        "body": {
+          "ticketId": "T-002",
+          "orderId": null,
+          "category": "MISSING_ORDER_ID",
+          "reason": "У повідомленні немає номера замовлення.",
+          "nextAction": "REQUEST_ORDER_ID",
+          "traceId": "00000000-0000-4000-8000-000000000002"
+        },
+        "toolCalls": []
+      }
+    },
+    {
+      "name": "order-not-found",
+      "request": { "ticketId": "T-003", "message": "Де замовлення 9999?" },
+      "expected": {
+        "httpStatus": 200,
+        "body": {
+          "ticketId": "T-003",
+          "orderId": "9999",
+          "category": "ORDER_NOT_FOUND",
+          "reason": "У системі немає замовлення 9999.",
+          "nextAction": "VERIFY_ORDER_ID",
+          "traceId": "00000000-0000-4000-8000-000000000003"
+        },
+        "toolCalls": [{ "name": "get_order", "arguments": { "orderId": "9999" } }]
+      }
+    },
+    {
+      "name": "in-transit-with-repeated-id",
+      "request": { "ticketId": "T-004", "message": "ЗАМОВЛЕННЯ 1043 (#1043). Коли доставка?" },
+      "expected": {
+        "httpStatus": 200,
+        "body": {
+          "ticketId": "T-004",
+          "orderId": "1043",
+          "category": "IN_TRANSIT",
+          "reason": "Відправлення ще в дорозі. Очікувана дата доставки 01.12.2026.",
+          "nextAction": "SHARE_EXPECTED_DATE",
+          "traceId": "00000000-0000-4000-8000-000000000004"
+        },
+        "toolCalls": [
+          { "name": "get_order", "arguments": { "orderId": "1043" } },
+          { "name": "get_shipment", "arguments": { "shipmentId": "S-1043" } }
+        ]
+      }
+    },
+    {
+      "name": "no-shipment",
+      "request": { "ticketId": "T-005", "message": "Коли відправлять #1044?" },
+      "expected": {
+        "httpStatus": 200,
+        "body": {
+          "ticketId": "T-005",
+          "orderId": "1044",
+          "category": "NO_SHIPMENT",
+          "reason": "Для замовлення 1044 відправлення ще не створено.",
+          "nextAction": "CHECK_FULFILLMENT",
+          "traceId": "00000000-0000-4000-8000-000000000005"
+        },
+        "toolCalls": [{ "name": "get_order", "arguments": { "orderId": "1044" } }]
+      }
+    },
+    {
+      "name": "ambiguous-order-id",
+      "request": { "ticketId": "T-006", "message": "Маю #1042 і замовлення 1043. Одна посилка не приїхала." },
+      "expected": {
+        "httpStatus": 200,
+        "body": {
+          "ticketId": "T-006",
+          "orderId": null,
+          "category": "AMBIGUOUS_ORDER_ID",
+          "reason": "У повідомленні є два різні номери замовлення.",
+          "nextAction": "CLARIFY_ORDER_ID",
+          "traceId": "00000000-0000-4000-8000-000000000006"
+        },
+        "toolCalls": []
+      }
+    },
+    {
+      "name": "model-decision-conflicts-with-data",
+      "request": { "ticketId": "T-007", "message": "Чи запізнюється #1043?" },
+      "setup": {
+        "modelDecision": { "category": "DELIVERY_DELAYED", "nextAction": "CONTACT_CARRIER" }
+      },
+      "expected": {
+        "httpStatus": 200,
+        "body": {
+          "ticketId": "T-007",
+          "orderId": "1043",
+          "category": "REVIEW_REQUIRED",
+          "reason": "Висновок про прострочення суперечить обіцяній даті доставки 01.12.2026.",
+          "nextAction": "REVIEW_MANUALLY",
+          "traceId": "00000000-0000-4000-8000-000000000007"
+        },
+        "toolCalls": [
+          { "name": "get_order", "arguments": { "orderId": "1043" } },
+          { "name": "get_shipment", "arguments": { "shipmentId": "S-1043" } }
+        ]
+      }
+    },
+    {
+      "name": "due-today",
+      "request": { "ticketId": "T-008", "message": "Який статус #1045?" },
+      "expected": {
+        "httpStatus": 200,
+        "body": {
+          "ticketId": "T-008",
+          "orderId": "1045",
+          "category": "IN_TRANSIT",
+          "reason": "Відправлення ще в дорозі. Обіцяна дата доставки сьогодні, 30.11.2026.",
+          "nextAction": "SHARE_EXPECTED_DATE",
+          "traceId": "00000000-0000-4000-8000-000000000008"
+        },
+        "toolCalls": [
+          { "name": "get_order", "arguments": { "orderId": "1045" } },
+          { "name": "get_shipment", "arguments": { "shipmentId": "S-1045" } }
+        ]
+      }
+    },
+    {
+      "name": "blank-message",
+      "request": { "ticketId": "T-009", "message": "   " },
+      "expected": {
+        "httpStatus": 400,
+        "body": {
+          "code": "INVALID_REQUEST",
+          "message": "Поле message має містити текст.",
+          "traceId": "00000000-0000-4000-8000-000000000009"
+        },
+        "toolCalls": []
+      }
+    },
+    {
+      "name": "ollama-unavailable",
+      "request": { "ticketId": "T-010", "message": "Посилка #1042 ще не приїхала." },
+      "setup": { "unavailableDependency": "OLLAMA" },
+      "expected": {
+        "httpStatus": 503,
+        "body": {
+          "code": "DEPENDENCY_UNAVAILABLE",
+          "message": "Сервіс обробки тікетів тимчасово недоступний.",
+          "traceId": "00000000-0000-4000-8000-000000000010"
+        },
+        "toolCalls": []
+      }
+    },
+    {
+      "name": "mcp-order-lookup-timeout",
+      "request": { "ticketId": "T-011", "message": "Перевірте замовлення #1042." },
+      "setup": { "unavailableDependency": "MCP", "timeoutOnTool": "get_order" },
+      "expected": {
+        "httpStatus": 503,
+        "body": {
+          "code": "DEPENDENCY_UNAVAILABLE",
+          "message": "Сервіс обробки тікетів тимчасово недоступний.",
+          "traceId": "00000000-0000-4000-8000-000000000011"
+        },
+        "toolCalls": [{ "name": "get_order", "arguments": { "orderId": "1042" } }]
+      }
+    }
+  ]
+}

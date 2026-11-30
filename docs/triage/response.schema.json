@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "POST /triage result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ticketId", "orderId", "category", "reason", "nextAction", "traceId"],
+  "properties": {
+    "ticketId": { "$ref": "request.schema.json#/properties/ticketId" },
+    "orderId": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12,
+          "not": { "pattern": "[^0-9]" }
+        }
+      ]
+    },
+    "category": { "type": "string" },
+    "reason": { "type": "string", "pattern": "\\S" },
+    "nextAction": { "type": "string" },
+    "traceId": { "type": "string", "format": "uuid" }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "category": { "const": "DELIVERY_DELAYED" },
+        "nextAction": { "const": "CONTACT_CARRIER" },
+        "orderId": { "type": "string" }
+      }
+    },
+    {
+      "properties": {
+        "category": { "const": "MISSING_ORDER_ID" },
+        "nextAction": { "const": "REQUEST_ORDER_ID" },
+        "orderId": { "type": "null" }
+      }
+    },
+    {
+      "properties": {
+        "category": { "const": "ORDER_NOT_FOUND" },
+        "nextAction": { "const": "VERIFY_ORDER_ID" },
+        "orderId": { "type": "string" }
+      }
+    },
+    {
+      "properties": {
+        "category": { "const": "IN_TRANSIT" },
+        "nextAction": { "const": "SHARE_EXPECTED_DATE" },
+        "orderId": { "type": "string" }
+      }
+    },
+    {
+      "properties": {
+        "category": { "const": "NO_SHIPMENT" },
+        "nextAction": { "const": "CHECK_FULFILLMENT" },
+        "orderId": { "type": "string" }
+      }
+    },
+    {
+      "properties": {
+        "category": { "const": "AMBIGUOUS_ORDER_ID" },
+        "nextAction": { "const": "CLARIFY_ORDER_ID" },
+        "orderId": { "type": "null" }
+      }
+    },
+    {
+      "properties": {
+        "category": { "const": "REVIEW_REQUIRED" },
+        "nextAction": { "const": "REVIEW_MANUALLY" },
+        "orderId": { "type": "string" }
+      }
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Triage model decision",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["category", "nextAction"],
+  "properties": {
+    "category": { "type": "string" },
+    "nextAction": { "type": "string" }
+  },
+  "oneOf": [
+    { "properties": {
+      "category": { "const": "DELIVERY_DELAYED" },
+      "nextAction": { "const": "CONTACT_CARRIER" }
+    }},
+    { "properties": {
+      "category": { "const": "ORDER_NOT_FOUND" },
+      "nextAction": { "const": "VERIFY_ORDER_ID" }
+    }},
+    { "properties": {
+      "category": { "const": "IN_TRANSIT" },
+      "nextAction": { "const": "SHARE_EXPECTED_DATE" }
+    }},
+    { "properties": {
+      "category": { "const": "NO_SHIPMENT" },
+      "nextAction": { "const": "CHECK_FULFILLMENT" }
+    }},
+    { "properties": {
+      "category": { "const": "REVIEW_REQUIRED" },
+      "nextAction": { "const": "REVIEW_MANUALLY" }
+    }}
+  ]
+}

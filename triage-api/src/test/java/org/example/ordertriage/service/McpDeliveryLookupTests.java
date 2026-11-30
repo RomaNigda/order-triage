@@ -1,8 +1,10 @@
 package org.example.ordertriage.service;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 
+import io.modelcontextprotocol.modern.McpSchema;
 import io.modelcontextprotocol.modern.McpSchema.CallToolResult;
 import io.modelcontextprotocol.modern.client.McpSyncClient;
 import org.example.ordertriage.exception.DependencyUnavailableException;
@@ -23,6 +25,21 @@ class McpDeliveryLookupTests {
 
     private final McpSyncClient client = mock(McpSyncClient.class);
     private final McpDeliveryLookup lookup = new McpDeliveryLookup(client, JsonMapper.builder().build());
+
+    @Test
+    void exposesOnlyTheTwoMcpToolDefinitions() {
+        McpSyncClient.ListSpec<McpSchema.ListToolsResult> listing = mock();
+        when(client.tools()).thenReturn(listing);
+        when(listing.list()).thenReturn(McpSchema.ListToolsResult.builder(List.of(
+                definition("get_order"), definition("get_shipment"), definition("extra_tool"))).build());
+
+        var descriptions = lookup.describeTools();
+
+        assertThat(descriptions).extracting(tool -> tool.getToolDefinition().name())
+                .containsExactly("get_order", "get_shipment");
+        assertThat(descriptions.getFirst().getToolDefinition().inputSchema()).contains("object");
+        assertThatThrownBy(() -> descriptions.getFirst().call("{}")).isInstanceOf(UnsupportedOperationException.class);
+    }
 
     @Test
     void followsShipmentIdReturnedByOrderTool() {
@@ -77,5 +94,9 @@ class McpDeliveryLookupTests {
         when(tool.arguments(Map.of(parameter, value))).thenReturn(tool);
         when(tool.call()).thenReturn(CallToolResult.builder().structuredContent(result).build());
         return tool;
+    }
+
+    private McpSchema.Tool definition(String name) {
+        return McpSchema.Tool.builder(name, Map.of("type", "object")).description(name + " description").build();
     }
 }

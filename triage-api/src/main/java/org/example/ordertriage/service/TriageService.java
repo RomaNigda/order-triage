@@ -1,13 +1,11 @@
 package org.example.ordertriage.service;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
 import org.example.ordertriage.dto.TriageRequest;
 import org.example.ordertriage.dto.TriageResponse;
-import org.example.ordertriage.model.DeliveryEvidence;
 import org.example.ordertriage.model.TriageCategory;
 import org.springframework.stereotype.Service;
 
@@ -19,12 +17,10 @@ public class TriageService {
                     + "([0-9]{1,12})(?=\\z|[\\s\\p{P}&&[^_]])",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS);
 
-    private final DeliveryRules rules;
-    private final Optional<DeliveryLookup> deliveryLookup;
+    private final TriageAgent agent;
 
-    TriageService(DeliveryRules rules, Optional<DeliveryLookup> deliveryLookup) {
-        this.rules = rules;
-        this.deliveryLookup = deliveryLookup;
+    TriageService(TriageAgent agent) {
+        this.agent = agent;
     }
 
     public TriageResponse triage(TriageRequest request) {
@@ -44,9 +40,7 @@ public class TriageService {
         }
 
         String orderId = orderIds.getFirst();
-        DeliveryEvidence evidence = deliveryLookup.map(lookup -> lookup.lookup(orderId))
-                .orElse(DeliveryEvidence.Order.UNVERIFIED);
-        DeliveryRules.Decision decision = rules.evaluate(evidence);
+        DeliveryRules.Decision decision = agent.triage(orderId, request.message());
         return response(request, orderId, decision.category(), decision.reason());
     }
 

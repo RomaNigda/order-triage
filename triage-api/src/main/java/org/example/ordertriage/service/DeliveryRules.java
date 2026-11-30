@@ -22,6 +22,14 @@ class DeliveryRules {
     }
 
     Decision evaluate(DeliveryEvidence evidence) {
+        return evaluate(evidence, today());
+    }
+
+    LocalDate today() {
+        return LocalDate.now(clock);
+    }
+
+    Decision evaluate(DeliveryEvidence evidence, LocalDate today) {
         return switch (evidence) {
             case DeliveryEvidence.Order order -> switch (order) {
                 case UNVERIFIED -> REVIEW;
@@ -32,18 +40,18 @@ class DeliveryRules {
                         TriageCategory.NO_SHIPMENT,
                         "Для цього замовлення відправлення ще не створено.");
             };
-            case DeliveryEvidence.Shipment shipment -> evaluateShipment(shipment);
+            case DeliveryEvidence.Shipment shipment -> evaluateShipment(shipment, today);
         };
     }
 
-    private Decision evaluateShipment(DeliveryEvidence.Shipment shipment) {
+    private Decision evaluateShipment(DeliveryEvidence.Shipment shipment, LocalDate today) {
         LocalDate promisedDate = shipment.promisedDeliveryDate();
         if (!"IN_TRANSIT".equals(shipment.status()) || promisedDate == null) {
             return REVIEW;
         }
 
         String displayedDate = promisedDate.format(DELIVERY_DATE);
-        if (LocalDate.now(clock).isAfter(promisedDate)) {
+        if (today.isAfter(promisedDate)) {
             return new Decision(TriageCategory.DELIVERY_DELAYED,
                     "Обіцяна дата доставки %s минула, а відправлення ще в дорозі.".formatted(displayedDate));
         }

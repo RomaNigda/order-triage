@@ -42,14 +42,15 @@ class McpDeliveryLookupTests {
     }
 
     @Test
-    void followsShipmentIdReturnedByOrderTool() {
+    void returnsShipmentIdAndTypedEvidence() {
         stub("get_order", "orderId", "1042", Map.of(
                 "lookupStatus", "FOUND", "orderId", "1042", "shipmentId", "S-2000"));
         stub("get_shipment", "shipmentId", "S-2000", Map.of(
                 "lookupStatus", "FOUND", "shipmentId", "S-2000",
                 "status", "IN_TRANSIT", "promisedDeliveryDate", "2026-11-29"));
 
-        assertThat(lookup.lookup("1042"))
+        assertThat(lookup.getOrder("1042").shipmentId()).isEqualTo("S-2000");
+        assertThat(lookup.getShipment("S-2000").evidence())
                 .isEqualTo(new DeliveryEvidence.Shipment("IN_TRANSIT", LocalDate.parse("2026-11-29")));
     }
 
@@ -59,18 +60,16 @@ class McpDeliveryLookupTests {
             String orderId, String lookupStatus, DeliveryEvidence.Order expected) {
         stub("get_order", "orderId", orderId, Map.of("lookupStatus", lookupStatus, "orderId", orderId));
 
-        assertThat(lookup.lookup(orderId)).isEqualTo(expected);
+        assertThat(lookup.getOrder(orderId).evidence()).isEqualTo(expected);
         verify(client).tool("get_order");
         verifyNoMoreInteractions(client);
     }
 
     @Test
     void reportsUnverifiedWhenLinkedShipmentIsMissing() {
-        stub("get_order", "orderId", "1042", Map.of(
-                "lookupStatus", "FOUND", "orderId", "1042", "shipmentId", "S-2000"));
         stub("get_shipment", "shipmentId", "S-2000", Map.of("lookupStatus", "NOT_FOUND", "shipmentId", "S-2000"));
 
-        assertThat(lookup.lookup("1042")).isEqualTo(DeliveryEvidence.Order.UNVERIFIED);
+        assertThat(lookup.getShipment("S-2000").evidence()).isEqualTo(DeliveryEvidence.Order.UNVERIFIED);
     }
 
     @Test
@@ -78,14 +77,14 @@ class McpDeliveryLookupTests {
         var tool = stub("get_order", "orderId", "1042", Map.of("lookupStatus", "NOT_FOUND", "orderId", "1042"));
         when(tool.call()).thenReturn(CallToolResult.builder().isError(true).build());
 
-        assertThatThrownBy(() -> lookup.lookup("1042")).isInstanceOf(DependencyUnavailableException.class);
+        assertThatThrownBy(() -> lookup.getOrder("1042")).isInstanceOf(DependencyUnavailableException.class);
     }
 
     @Test
     void reportsDependencyFailureForMismatchedOrderId() {
         stub("get_order", "orderId", "1042", Map.of("lookupStatus", "NOT_FOUND", "orderId", "9999"));
 
-        assertThatThrownBy(() -> lookup.lookup("1042")).isInstanceOf(DependencyUnavailableException.class);
+        assertThatThrownBy(() -> lookup.getOrder("1042")).isInstanceOf(DependencyUnavailableException.class);
     }
 
     private McpSyncClient.ToolSpec stub(String toolName, String parameter, String value, Map<String, Object> result) {

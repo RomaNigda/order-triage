@@ -17,7 +17,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
-class McpDeliveryLookup implements DeliveryLookup {
+class McpDeliveryLookup {
 
     static final String GET_ORDER = "get_order";
     static final String GET_SHIPMENT = "get_shipment";
@@ -28,12 +28,6 @@ class McpDeliveryLookup implements DeliveryLookup {
     McpDeliveryLookup(McpSyncClient client, JsonMapper mapper) {
         this.client = client;
         this.mapper = mapper;
-    }
-
-    @Override
-    public DeliveryEvidence lookup(String orderId) {
-        OrderResult order = getOrder(orderId);
-        return order.shipmentId() == null ? order.evidence() : getShipment(order.shipmentId()).evidence();
     }
 
     List<ToolCallback> describeTools() {

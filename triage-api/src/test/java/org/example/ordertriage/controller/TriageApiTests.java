@@ -1,25 +1,29 @@
 package org.example.ordertriage.controller;
 
 import java.net.SocketTimeoutException;
+import java.util.List;
+import java.util.Map;
 
-import org.example.ordertriage.exception.DependencyUnavailableException;
-import org.example.ordertriage.model.DeliveryEvidence;
-import org.example.ordertriage.service.DeliveryLookup;
+import io.modelcontextprotocol.modern.McpSchema;
+import io.modelcontextprotocol.modern.client.McpSyncClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.ai.ollama.OllamaChatModel;
+import org.springframework.ai.ollama.api.OllamaChatOptions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -32,6 +36,12 @@ class TriageApiTests {
 
     @Autowired
     private MockMvc mvc;
+
+    @MockitoBean
+    private OllamaChatModel model;
+
+    @MockitoBean
+    private McpSyncClient mcp;
 
     @ParameterizedTest
     @ValueSource(strings = {
@@ -46,6 +56,7 @@ class TriageApiTests {
                 .andExpect(jsonPath("$.category").value("MISSING_ORDER_ID"))
                 .andExpect(jsonPath("$.nextAction").value("REQUEST_ORDER_ID"))
                 .andExpect(jsonPath("$.traceId").value(matchesPattern(TRACE_ID)));
+        verifyNoInteractions(model, mcp);
     }
 
     @Test
@@ -55,11 +66,17 @@ class TriageApiTests {
                 .andExpect(jsonPath("$.orderId").value(nullValue()))
                 .andExpect(jsonPath("$.category").value("AMBIGUOUS_ORDER_ID"))
                 .andExpect(jsonPath("$.nextAction").value("CLARIFY_ORDER_ID"));
+        verifyNoInteractions(model, mcp);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"Де #0042?", "ЗАМОВЛЕННЯ 0042 (#0042).", "Де замовлення #0042?"})
     void preservesLeadingZerosAndDeduplicatesRecognizedNumbers(String message) throws Exception {
+        McpSyncClient.ListSpec<McpSchema.ListToolsResult> listing = mock();
+        when(mcp.tools()).thenReturn(listing);
+        when(listing.list()).thenReturn(McpSchema.ListToolsResult.builder(List.of(
+                toolDefinition("get_order"), toolDefinition("get_shipment"))).build());
+        when(model.getOptions()).thenReturn(OllamaChatOptions.builder().build());
         sendTicket(message)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.orderId").value("0042"))
@@ -95,6 +112,7 @@ class TriageApiTests {
 
     @Test
     void mapsDependencyTimeoutToTypedError() throws Exception {
+        when(mcp.tools()).thenThrow(new IllegalStateException(new SocketTimeoutException()));
         sendTicket("Замовлення #9000")
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("DEPENDENCY_UNAVAILABLE"))
@@ -109,17 +127,7 @@ class TriageApiTests {
         return mvc.perform(post("/triage").contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
-    @TestConfiguration(proxyBeanMethods = false)
-    static class LookupConfiguration {
-
-        @Bean
-        @Primary
-        DeliveryLookup deliveryLookup() {
-            return orderId -> switch (orderId) {
-                case "0042" -> DeliveryEvidence.Order.UNVERIFIED;
-                case "9000" -> throw new DependencyUnavailableException(new SocketTimeoutException());
-                default -> throw new AssertionError("Unexpected lookup for " + orderId);
-            };
-        }
+    private McpSchema.Tool toolDefinition(String name) {
+        return McpSchema.Tool.builder(name, Map.of("type", "object")).description(name).build();
     }
 }

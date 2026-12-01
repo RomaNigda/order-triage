@@ -100,6 +100,8 @@ Java перевіряє остаточні `category` та `nextAction` за [с
 
 ## Ручне налаштування n8n
 
+Готовий [workflow Order Triage](../../n8n/order-triage.json) можна завантажити через **Import from File** і опублікувати через **Publish**. Він використовує URL Java API для Docker Desktop. Для створення workflow вручну виконай кроки нижче.
+
 Запусти MCP-сервер і Ollama за інструкціями вище. Запусти `triage-api` з виведенням журналу в термінал і файл.
 
 ```sh

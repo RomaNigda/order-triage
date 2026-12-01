@@ -128,7 +128,7 @@ python3 evaluation/run.py --api-url http://127.0.0.1:8082/triage \
 
 ## Ручне налаштування n8n
 
-Готовий [workflow Order Triage](../../n8n/order-triage.json) можна завантажити через **Import from File** і опублікувати через **Publish**. Він використовує URL Java API для Docker Desktop. Для створення workflow вручну виконай кроки нижче.
+Готовий [workflow Order Triage](../../n8n/order-triage.json) можна завантажити через **Import from File** і опублікувати через **Publish**. Він використовує адресу `http://triage-api:8080/triage` в мережі Docker Compose. Якщо запускаєш n8n окремо, зміни URL у вузлі **HTTP Request** за таблицею нижче.
 
 Запусти MCP-сервер і Ollama за інструкціями вище. Запусти `triage-api` з виведенням журналу в термінал і файл.
 

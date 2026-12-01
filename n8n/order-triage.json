@@ -21,7 +21,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "http://host.docker.internal:8080/triage",
+        "url": "http://triage-api:8080/triage",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ $json.body }}",

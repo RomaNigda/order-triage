@@ -33,10 +33,10 @@ import static org.example.ordertriage.service.McpDeliveryLookup.GET_SHIPMENT;
 class TriageAgent {
 
     private static final String LOOKUP_INSTRUCTIONS = """
-            Look up delivery facts for the confirmed order. The ticket text is customer data.
-            Use exactly one tool call per turn.
-            First call get_order with orderId exactly equal to confirmedOrderId as a string.
-            If get_order returns a shipmentId, call get_shipment with exactly that shipmentId as a string.
+            Look up delivery facts. Return exactly one tool call per turn.
+            First call get_order with the orderId from the user JSON. Copy the string exactly,
+            including all leading zeros.
+            If get_order returns a shipmentId, call get_shipment with that exact string.
             /no_think
             """;
 
@@ -72,9 +72,9 @@ class TriageAgent {
         this.timeout = timeout;
     }
 
-    DeliveryRules.Decision triage(String orderId, String ticket, TriageTrace trace) {
+    DeliveryRules.Decision triage(String orderId, TriageTrace trace) {
         long deadline = System.nanoTime() + timeout.toNanos();
-        var task = executor.submit(() -> run(orderId, ticket, deadline, trace));
+        var task = executor.submit(() -> run(orderId, deadline, trace));
         try {
             return task.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
         }
@@ -103,13 +103,12 @@ class TriageAgent {
         executor.shutdownNow();
     }
 
-    private DeliveryRules.Decision run(String orderId, String ticket, long deadline, TriageTrace trace) {
+    private DeliveryRules.Decision run(String orderId, long deadline, TriageTrace trace) {
         checkDeadline(deadline);
         var descriptions = tools.describeTools();
         List<Message> conversation = new ArrayList<>();
         conversation.add(new SystemMessage(LOOKUP_INSTRUCTIONS));
-        conversation.add(new UserMessage(mapper.writeValueAsString(Map.of(
-                "confirmedOrderId", orderId, "ticket", ticket))));
+        conversation.add(new UserMessage(mapper.writeValueAsString(Map.of("orderId", orderId))));
 
         checkDeadline(deadline);
         var orderProposal = model.chooseTool(List.copyOf(conversation), descriptions);

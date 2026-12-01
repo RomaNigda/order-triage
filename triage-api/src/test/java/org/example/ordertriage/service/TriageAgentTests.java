@@ -60,7 +60,7 @@ class TriageAgentTests {
         when(model.decide(anyList(), anyMap())).thenReturn(reply(
                 "{\"category\":\"DELIVERY_DELAYED\",\"nextAction\":\"CONTACT_CARRIER\"}"));
 
-        var decision = agent.triage("1042", "Не отримав посилку #1042", trace);
+        var decision = agent.triage("1042", trace);
 
         assertThat(decision.category()).isEqualTo(TriageCategory.DELIVERY_DELAYED);
         assertThat(decision.reason()).contains("29.11.2026");
@@ -83,7 +83,7 @@ class TriageAgentTests {
     void refusesInvalidOrderArguments(String arguments) {
         when(model.chooseTool(anyList(), anyList())).thenReturn(proposal("get_order", arguments));
 
-        assertThat(agent.triage("1042", "Не отримав #1042", trace).category()).isEqualTo(TriageCategory.REVIEW_REQUIRED);
+        assertThat(agent.triage("1042", trace).category()).isEqualTo(TriageCategory.REVIEW_REQUIRED);
         verify(tools, never()).getOrder(anyString(), eq(trace));
         verify(tools, never()).getShipment(anyString(), eq(trace));
         verify(model, never()).decide(anyList(), anyMap());
@@ -95,7 +95,7 @@ class TriageAgentTests {
                 toolCall("get_order", "{\"orderId\":\"1042\"}"),
                 toolCall("get_shipment", "{\"shipmentId\":\"S-2000\"}"))).build());
 
-        assertThat(agent.triage("1042", "Не отримав #1042", trace).category()).isEqualTo(TriageCategory.REVIEW_REQUIRED);
+        assertThat(agent.triage("1042", trace).category()).isEqualTo(TriageCategory.REVIEW_REQUIRED);
         verify(tools, never()).getOrder(anyString(), eq(trace));
         verify(tools, never()).getShipment(anyString(), eq(trace));
     }
@@ -105,7 +105,7 @@ class TriageAgentTests {
         when(model.chooseTool(anyList(), anyList())).thenReturn(reply(
                 "{\"category\":\"DELIVERY_DELAYED\",\"nextAction\":\"CONTACT_CARRIER\"}"));
 
-        assertThat(agent.triage("1042", "Не отримав #1042", trace).category()).isEqualTo(TriageCategory.REVIEW_REQUIRED);
+        assertThat(agent.triage("1042", trace).category()).isEqualTo(TriageCategory.REVIEW_REQUIRED);
         verify(tools, never()).getOrder(anyString(), eq(trace));
         verify(model, never()).decide(anyList(), anyMap());
     }
@@ -117,20 +117,23 @@ class TriageAgentTests {
                 proposal("get_order", "{\"orderId\":\"1042\"}"),
                 proposal("get_shipment", "{\"shipmentId\":\"S-1042\"}"));
 
-        assertThat(agent.triage("1042", "Не отримав #1042", trace).category()).isEqualTo(TriageCategory.REVIEW_REQUIRED);
+        assertThat(agent.triage("1042", trace).category()).isEqualTo(TriageCategory.REVIEW_REQUIRED);
         verify(tools, never()).getShipment(anyString(), eq(trace));
     }
 
     @Test
-    void confirmsMissingOrderWithoutMakingShipmentCall() {
-        when(model.chooseTool(anyList(), anyList())).thenReturn(proposal("get_order", "{\"orderId\":\"1042\"}"));
-        when(tools.getOrder("1042", trace)).thenReturn(new McpDeliveryLookup.OrderResult(
-                mapper.readTree("{\"lookupStatus\":\"NOT_FOUND\",\"orderId\":\"1042\"}"), null,
+    void looksUpTheExactOrderIdIncludingLeadingZeros() {
+        String identifier = "{\"orderId\":\"01042\"}";
+        when(model.chooseTool(anyList(), anyList())).thenReturn(proposal("get_order", identifier));
+        when(tools.getOrder("01042", trace)).thenReturn(new McpDeliveryLookup.OrderResult(
+                mapper.readTree("{\"lookupStatus\":\"NOT_FOUND\",\"orderId\":\"01042\"}"), null,
                 DeliveryEvidence.Order.NOT_FOUND));
         when(model.decide(anyList(), anyMap())).thenReturn(reply(
                 "{\"category\":\"ORDER_NOT_FOUND\",\"nextAction\":\"VERIFY_ORDER_ID\"}"));
 
-        assertThat(agent.triage("1042", "Не отримав #1042", trace).category()).isEqualTo(TriageCategory.ORDER_NOT_FOUND);
+        assertThat(agent.triage("01042", trace).category()).isEqualTo(TriageCategory.ORDER_NOT_FOUND);
+        verify(model).chooseTool(argThat(messages -> messages.getLast().getText().equals(identifier)), anyList());
+        verify(tools).getOrder("01042", trace);
         verify(tools, never()).getShipment(anyString(), eq(trace));
     }
 
@@ -144,7 +147,7 @@ class TriageAgentTests {
         arrangeDelayedShipment();
         when(model.decide(anyList(), anyMap())).thenReturn(reply(response));
 
-        assertThat(agent.triage("1042", "Не отримав #1042", trace).category()).isEqualTo(TriageCategory.REVIEW_REQUIRED);
+        assertThat(agent.triage("1042", trace).category()).isEqualTo(TriageCategory.REVIEW_REQUIRED);
     }
 
     @Test
@@ -155,7 +158,7 @@ class TriageAgentTests {
         });
         var shortLivedAgent = new TriageAgent(model, tools, rules, schema, mapper, Duration.ofMillis(200));
         try {
-            assertThatThrownBy(() -> shortLivedAgent.triage("1042", "Не отримав #1042", trace))
+            assertThatThrownBy(() -> shortLivedAgent.triage("1042", trace))
                     .isInstanceOf(DependencyUnavailableException.class)
                     .hasCauseInstanceOf(TimeoutException.class);
             verify(tools, never()).getOrder(anyString(), eq(trace));

@@ -22,11 +22,13 @@ public class OrderTools {
     }
 
     @McpTool(name = "get_order",
-            description = "Find a demo order by its numeric order ID. Returns a shipment ID if a shipment exists.",
+            description = "Find a demo order by its exact order identifier. Returns a shipment ID if a shipment exists.",
             generateOutputSchema = true,
             annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
                     idempotentHint = true, openWorldHint = false))
-    public OrderResult getOrder(@McpToolParam(description = "Order ID as a string, for example 1042.") String orderId) {
+    public OrderResult getOrder(
+            @McpToolParam(description = "Order ID as a string. Preserve every digit, including any leading zeros.")
+            String orderId) {
         if (orderId == null || !ORDER_ID.matcher(orderId).matches()) {
             throw new IllegalArgumentException("orderId must contain 1 to 12 ASCII digits.");
         }

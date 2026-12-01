@@ -1,8 +1,12 @@
 package org.example.ordertriage.controller;
 
 import java.net.SocketTimeoutException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import io.modelcontextprotocol.modern.McpSchema;
 import io.modelcontextprotocol.modern.client.McpSyncClient;
@@ -10,7 +14,9 @@ import org.example.ordertriage.trace.TriageTrace;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatResponse;
@@ -28,6 +34,9 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -52,6 +61,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class TriageApiTests {
 
     private static final String TRACE_ID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @Autowired
     private MockMvc mvc;
@@ -61,6 +71,79 @@ class TriageApiTests {
 
     @MockitoBean
     private McpSyncClient mcp;
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("contractScenarios")
+    void matchesDocumentedContract(String name, JsonNode scenario, JsonNode fixtures, CapturedOutput output)
+            throws Exception {
+        JsonNode expected = scenario.path("expected");
+        var body = (ObjectNode) expected.path("body").deepCopy();
+        JsonNode calls = expected.path("toolCalls");
+        stubContractDependencies(scenario.path("setup"), body, calls, fixtures);
+
+        var response = sendJson(JSON.writeValueAsString(scenario.path("request")))
+                .andExpect(status().is(expected.path("httpStatus").intValue())).andReturn().getResponse();
+        String traceId = response.getHeader(TriageTrace.RESPONSE_HEADER);
+        body.put("traceId", traceId);
+        assertThat(JSON.readTree(response.getContentAsByteArray())).isEqualTo(body);
+
+        var actualCalls = output.getOut().lines().filter(line -> line.contains("\"traceId\":\"" + traceId + "\"")
+                        && line.contains("\"event\":\"mcp_tool_call\""))
+                .map(line -> JSON.readTree(line).path("tool").stringValue()).toList();
+        assertThat(actualCalls).containsExactlyElementsOf(
+                calls.valueStream().map(call -> call.path("name").stringValue()).toList());
+    }
+
+    private static Stream<Arguments> contractScenarios() throws Exception {
+        Path path = Path.of("..", "docs", "triage", "scenarios.json");
+        JsonNode contract = JSON.readTree(Files.readString(path));
+        JsonNode fixtures = JSON.readTree(Files.readString(path.resolveSibling(contract.path("dataFile").stringValue())));
+        return contract.path("cases").valueStream()
+                .map(scenario -> Arguments.of(scenario.path("name").stringValue(), scenario, fixtures));
+    }
+
+    private void stubContractDependencies(JsonNode setup, JsonNode body, JsonNode calls, JsonNode fixtures) {
+        boolean ollamaUnavailable = "OLLAMA".equals(setup.path("unavailableDependency").asString(""));
+        if (calls.isEmpty() && !ollamaUnavailable) {
+            return;
+        }
+        stubModelAndToolListing();
+        var timeout = new IllegalStateException(new SocketTimeoutException());
+        if (ollamaUnavailable) {
+            when(model.call(any(Prompt.class))).thenThrow(timeout);
+            return;
+        }
+        var replies = new ArrayList<ChatResponse>();
+        for (JsonNode call : calls) {
+            String name = call.path("name").stringValue();
+            JsonNode arguments = call.path("arguments");
+            boolean order = name.equals("get_order");
+            String field = order ? "orderId" : "shipmentId";
+            String value = arguments.path(field).stringValue();
+            var tool = stubTool(name, field, value);
+            replies.add(toolProposal(name, JSON.writeValueAsString(arguments)));
+            if (name.equals(setup.path("timeoutOnTool").asString(""))) {
+                when(tool.call()).thenThrow(timeout);
+                continue;
+            }
+            var row = fixtures.path(order ? "orders" : "shipments").valueStream()
+                    .filter(fixture -> value.equals(fixture.path(field).stringValue())).findFirst();
+            var result = JSON.createObjectNode().put(field, value);
+            row.ifPresent(fixture -> result.setAll((ObjectNode) fixture));
+            result.put("lookupStatus", row.isPresent() ? "FOUND" : "NOT_FOUND");
+            when(tool.call()).thenReturn(McpSchema.CallToolResult.builder().structuredContent(result).build());
+        }
+        if (body.has("category")) {
+            JsonNode decision = setup.path("modelDecision");
+            if (decision.isMissingNode()) {
+                decision = JSON.createObjectNode().set("category", body.get("category"))
+                        .set("nextAction", body.get("nextAction"));
+            }
+            replies.add(modelResponse(AssistantMessage.builder().content(JSON.writeValueAsString(decision)).build()));
+        }
+        when(model.call(any(Prompt.class))).thenReturn(
+                replies.getFirst(), replies.subList(1, replies.size()).toArray(ChatResponse[]::new));
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {
@@ -234,10 +317,15 @@ class TriageApiTests {
     }
 
     private void stubTool(String name, String parameter, String value, Map<String, Object> result) {
+        var tool = stubTool(name, parameter, value);
+        when(tool.call()).thenReturn(McpSchema.CallToolResult.builder().structuredContent(result).build());
+    }
+
+    private McpSyncClient.ToolSpec stubTool(String name, String parameter, String value) {
         var tool = mock(McpSyncClient.ToolSpec.class);
         when(mcp.tool(name)).thenReturn(tool);
         when(tool.arguments(Map.of(parameter, value))).thenReturn(tool);
-        when(tool.call()).thenReturn(McpSchema.CallToolResult.builder().structuredContent(result).build());
+        return tool;
     }
 
     private ChatResponse toolProposal(String name, String arguments) {

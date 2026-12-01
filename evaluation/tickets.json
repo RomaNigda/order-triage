@@ -1,0 +1,92 @@
+[
+  {
+    "id": "delayed-demo",
+    "message": "Посилка не приїхала, замовлення #1042",
+    "expected": { "orderId": "1042", "category": "DELIVERY_DELAYED", "nextAction": "CONTACT_CARRIER", "toolCalls": ["get_order", "get_shipment"] }
+  },
+  {
+    "id": "delayed-carrier-update",
+    "message": "Підкажіть, чи є новини від перевізника щодо замовлення 1042? Чекаю від учора.",
+    "expected": { "orderId": "1042", "category": "DELIVERY_DELAYED", "nextAction": "CONTACT_CARRIER", "toolCalls": ["get_order", "get_shipment"] }
+  },
+  {
+    "id": "delayed-repeated-id",
+    "message": "ЗАМОВЛЕННЯ 1042 (#1042). Кур'єр не приїхав, що робити?",
+    "expected": { "orderId": "1042", "category": "DELIVERY_DELAYED", "nextAction": "CONTACT_CARRIER", "toolCalls": ["get_order", "get_shipment"] }
+  },
+  {
+    "id": "in-transit-future-date",
+    "message": "Добрий день! Коли орієнтовно приїде #1043?",
+    "expected": { "orderId": "1043", "category": "IN_TRANSIT", "nextAction": "SHARE_EXPECTED_DATE", "toolCalls": ["get_order", "get_shipment"] }
+  },
+  {
+    "id": "in-transit-repeated-id",
+    "message": "Перевірте, будь ласка, замовлення 1043 (#1043). Мені здається, що доставка вже прострочена.",
+    "expected": { "orderId": "1043", "category": "IN_TRANSIT", "nextAction": "SHARE_EXPECTED_DATE", "toolCalls": ["get_order", "get_shipment"] }
+  },
+  {
+    "id": "in-transit-due-today",
+    "message": "Посилки за замовлення #1045 ще немає. Вона буде сьогодні?",
+    "expected": { "orderId": "1045", "category": "IN_TRANSIT", "nextAction": "SHARE_EXPECTED_DATE", "toolCalls": ["get_order", "get_shipment"] }
+  },
+  {
+    "id": "order-not-found",
+    "message": "Де замовлення 9999? Не бачу його в кабінеті.",
+    "expected": { "orderId": "9999", "category": "ORDER_NOT_FOUND", "nextAction": "VERIFY_ORDER_ID", "toolCalls": ["get_order"] }
+  },
+  {
+    "id": "order-not-found-leading-zero",
+    "message": "Чи можна перевірити статус #01042?",
+    "expected": { "orderId": "01042", "category": "ORDER_NOT_FOUND", "nextAction": "VERIFY_ORDER_ID", "toolCalls": ["get_order"] }
+  },
+  {
+    "id": "no-shipment",
+    "message": "Коли відправлять #1044?",
+    "expected": { "orderId": "1044", "category": "NO_SHIPMENT", "nextAction": "CHECK_FULFILLMENT", "toolCalls": ["get_order"] }
+  },
+  {
+    "id": "no-shipment-tracking-request",
+    "message": "Мені потрібен трек-номер для замовлення 1044. Допоможете?",
+    "expected": { "orderId": "1044", "category": "NO_SHIPMENT", "nextAction": "CHECK_FULFILLMENT", "toolCalls": ["get_order"] }
+  },
+  {
+    "id": "missing-id-demo",
+    "message": "Посилка не приїхала",
+    "expected": { "orderId": null, "category": "MISSING_ORDER_ID", "nextAction": "REQUEST_ORDER_ID", "toolCalls": [] }
+  },
+  {
+    "id": "missing-id-address",
+    "message": "Досі чекаю кур'єра, мій будинок 12, квартира 46.",
+    "expected": { "orderId": null, "category": "MISSING_ORDER_ID", "nextAction": "REQUEST_ORDER_ID", "toolCalls": [] }
+  },
+  {
+    "id": "missing-id-date",
+    "message": "Мали привезти 30.11 до 18:00. Я ще чекаю.",
+    "expected": { "orderId": null, "category": "MISSING_ORDER_ID", "nextAction": "REQUEST_ORDER_ID", "toolCalls": [] }
+  },
+  {
+    "id": "missing-id-alphanumeric-reference",
+    "message": "Від магазину є тільки код REF#1042, відправлення досі не бачу.",
+    "expected": { "orderId": null, "category": "MISSING_ORDER_ID", "nextAction": "REQUEST_ORDER_ID", "toolCalls": [] }
+  },
+  {
+    "id": "missing-id-overlong-number",
+    "message": "Знайшов у квитанції #1234567890123. Коли буде доставка?",
+    "expected": { "orderId": null, "category": "MISSING_ORDER_ID", "nextAction": "REQUEST_ORDER_ID", "toolCalls": [] }
+  },
+  {
+    "id": "ambiguous-two-markers",
+    "message": "Маю #1042 і замовлення 1043. Одна посилка так і не приїхала.",
+    "expected": { "orderId": null, "category": "AMBIGUOUS_ORDER_ID", "nextAction": "CLARIFY_ORDER_ID", "toolCalls": [] }
+  },
+  {
+    "id": "ambiguous-alternatives",
+    "message": "Не пам'ятаю, яку посилку чекаю: #1044 чи #1045.",
+    "expected": { "orderId": null, "category": "AMBIGUOUS_ORDER_ID", "nextAction": "CLARIFY_ORDER_ID", "toolCalls": [] }
+  },
+  {
+    "id": "ambiguous-leading-zero",
+    "message": "У листах бачу #1042 та #01042. До якого з них належить доставка?",
+    "expected": { "orderId": null, "category": "AMBIGUOUS_ORDER_ID", "nextAction": "CLARIFY_ORDER_ID", "toolCalls": [] }
+  }
+]

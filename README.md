@@ -10,7 +10,10 @@ flowchart LR
     API <-->|"get_order / get_shipment"| MCP["order-mcp-server · тестові дані"]
 ```
 
-n8n приймає тікет і повертає HTTP-відповідь з `X-Trace-Id`. Модель пропонує MCP-виклики й категорію. Java перевіряє аргументи викликів, схему рішення і відповідність даним доставки. Якщо номер відсутній або неоднозначний, Java одразу просить його уточнити.
+- **n8n** приймає тікет через webhook, передає його в Java API та повертає HTTP-статус і `X-Trace-Id`.
+- **Java API** виділяє номер із тексту тікета й передає моделі точний рядок номера. Якщо номер відсутній або неоднозначний, Java одразу просить його уточнити.
+- **Ollama через Spring AI** пропонує MCP-виклики й класифікує отримані факти. Java перевіряє аргументи кожного виклику, схему рішення та відповідність правилам доставки.
+- **MCP-сервер** надає два інструменти читання. `get_order` шукає замовлення, а `get_shipment` повертає статус і обіцяну дату доставки.
 
 ## Локальний запуск
 
@@ -71,7 +74,7 @@ curl -sS -i -H 'Content-Type: application/json' \
   "category": "DELIVERY_DELAYED",
   "reason": "Обіцяна дата доставки 29.11.2026 минула, а відправлення ще в дорозі.",
   "nextAction": "CONTACT_CARRIER",
-  "traceId": "0193ac9d-9b2e-4592-ad3d-c8891c221914"
+  "traceId": "8ca698c6-73a2-400b-80ba-c0be34e97fdf"
 }
 ```
 
@@ -84,28 +87,35 @@ curl -sS -i -H 'Content-Type: application/json' \
   "category": "MISSING_ORDER_ID",
   "reason": "У повідомленні немає номера замовлення.",
   "nextAction": "REQUEST_ORDER_ID",
-  "traceId": "6936d022-a2e1-4288-8018-51ea268eb9ef"
+  "traceId": "da4578fc-157d-47ca-8122-0d18059604ef"
 }
 ```
 
-Підстав `traceId` із відповіді у команду пошуку.
+### Шлях тікета `DEMO-1042`
+
+1. n8n отримує `POST /webhook/order-triage` і передає тікет на `POST /triage`. Java створює `traceId`.
+2. Модель пропонує `get_order("1042")`, а після отримання `S-1042` — `get_shipment("S-1042")`. Java записує обидва виклики з тим самим `traceId`.
+3. За даними MCP посилка ще в дорозі після обіцяної дати `29.11.2026`. Java підтверджує `DELIVERY_DELAYED` і `CONTACT_CARRIER`, записує `triage_completed` і повертає рішення через n8n.
+
+Щоб простежити власний запит, скопіюй `X-Trace-Id` із відповіді webhook. Цей UUID збігається з `traceId` у тілі й об’єднує всі записи тікета.
 
 ```sh
-docker compose logs --no-log-prefix triage-api | grep -F '"traceId":"ВСТАВ_UUID"'
+TRIAGE_TRACE_ID='ВСТАВ_UUID'
+docker compose logs --no-log-prefix triage-api | grep -F "\"traceId\":\"$TRIAGE_TRACE_ID\""
 ```
 
 Ключові поля журналу для простроченої доставки.
 
 ```jsonl
-{"event":"mcp_tool_call","traceId":"0193ac9d-9b2e-4592-ad3d-c8891c221914","tool":"get_order","result":"SUCCESS"}
-{"event":"mcp_tool_call","traceId":"0193ac9d-9b2e-4592-ad3d-c8891c221914","tool":"get_shipment","result":"SUCCESS"}
-{"event":"triage_completed","traceId":"0193ac9d-9b2e-4592-ad3d-c8891c221914","status":200,"category":"DELIVERY_DELAYED","toolCalls":2}
+{"event":"mcp_tool_call","traceId":"8ca698c6-73a2-400b-80ba-c0be34e97fdf","tool":"get_order","result":"SUCCESS"}
+{"event":"mcp_tool_call","traceId":"8ca698c6-73a2-400b-80ba-c0be34e97fdf","tool":"get_shipment","result":"SUCCESS"}
+{"event":"triage_completed","traceId":"8ca698c6-73a2-400b-80ba-c0be34e97fdf","status":200,"category":"DELIVERY_DELAYED","toolCalls":2}
 ```
 
 Ключові поля журналу для тікета без номера.
 
 ```jsonl
-{"event":"triage_completed","traceId":"6936d022-a2e1-4288-8018-51ea268eb9ef","status":200,"category":"MISSING_ORDER_ID","toolCalls":0}
+{"event":"triage_completed","traceId":"da4578fc-157d-47ca-8122-0d18059604ef","status":200,"category":"MISSING_ORDER_ID","toolCalls":0}
 ```
 
 ## Тести й зупинка
@@ -117,6 +127,8 @@ docker compose logs --no-log-prefix triage-api | grep -F '"traceId":"ВСТАВ_
 ```
 
 Для окремого прогону 18 тікетів зі справжньою моделлю потрібен Python 3. [Інструкція з оцінювання](docs/triage/README.md#перевірка-якості) · [Контракт REST API та сценарії](docs/triage/README.md)
+
+Для `v1.0.0` пройшли 83 Maven-тести та 18 із 18 тікетів через опублікований webhook із `qwen3:4b`. Через той самий webhook перевірено `400 INVALID_REQUEST` для порожнього тексту і `503 DEPENDENCY_UNAVAILABLE` при зупиненому MCP-сервері. [Звіт v1.0.0](evaluation/v1.0.0.json)
 
 Щоб зупинити Docker-стек, виконай команду.
 

@@ -1,0 +1,415 @@
+{
+  "startedAt": "2026-12-01T08:40:56+00:00",
+  "model": "qwen3:4b",
+  "fixtureClock": {
+    "instant": "2026-11-30T10:00:00Z",
+    "zoneId": "Europe/Kyiv"
+  },
+  "summary": {
+    "total": 18,
+    "passed": 16,
+    "failed": 2,
+    "medianMs": 10325.5,
+    "maxMs": 20415
+  },
+  "cases": [
+    {
+      "id": "delayed-demo",
+      "expected": {
+        "orderId": "1042",
+        "category": "DELIVERY_DELAYED",
+        "nextAction": "CONTACT_CARRIER",
+        "toolCalls": [
+          "get_order",
+          "get_shipment"
+        ]
+      },
+      "errors": [],
+      "httpStatus": 200,
+      "traceId": "f4517a77-258b-4203-9cc6-903fc49ebae0",
+      "durationMs": 15137,
+      "actual": {
+        "orderId": "1042",
+        "category": "DELIVERY_DELAYED",
+        "nextAction": "CONTACT_CARRIER",
+        "toolCalls": [
+          "get_order",
+          "get_shipment"
+        ]
+      }
+    },
+    {
+      "id": "delayed-carrier-update",
+      "expected": {
+        "orderId": "1042",
+        "category": "DELIVERY_DELAYED",
+        "nextAction": "CONTACT_CARRIER",
+        "toolCalls": [
+          "get_order",
+          "get_shipment"
+        ]
+      },
+      "errors": [],
+      "httpStatus": 200,
+      "traceId": "666c3b1a-191b-4f92-a0e5-8a0dde94e6c9",
+      "durationMs": 17241,
+      "actual": {
+        "orderId": "1042",
+        "category": "DELIVERY_DELAYED",
+        "nextAction": "CONTACT_CARRIER",
+        "toolCalls": [
+          "get_order",
+          "get_shipment"
+        ]
+      }
+    },
+    {
+      "id": "delayed-repeated-id",
+      "expected": {
+        "orderId": "1042",
+        "category": "DELIVERY_DELAYED",
+        "nextAction": "CONTACT_CARRIER",
+        "toolCalls": [
+          "get_order",
+          "get_shipment"
+        ]
+      },
+      "errors": [],
+      "httpStatus": 200,
+      "traceId": "9662cbe4-666a-409d-bc4e-7d473d3a6c84",
+      "durationMs": 18263,
+      "actual": {
+        "orderId": "1042",
+        "category": "DELIVERY_DELAYED",
+        "nextAction": "CONTACT_CARRIER",
+        "toolCalls": [
+          "get_order",
+          "get_shipment"
+        ]
+      }
+    },
+    {
+      "id": "in-transit-future-date",
+      "expected": {
+        "orderId": "1043",
+        "category": "IN_TRANSIT",
+        "nextAction": "SHARE_EXPECTED_DATE",
+        "toolCalls": [
+          "get_order",
+          "get_shipment"
+        ]
+      },
+      "errors": [],
+      "httpStatus": 200,
+      "traceId": "7a52e1de-009e-4822-8af1-8fabcd8f3211",
+      "durationMs": 14229,
+      "actual": {
+        "orderId": "1043",
+        "category": "IN_TRANSIT",
+        "nextAction": "SHARE_EXPECTED_DATE",
+        "toolCalls": [
+          "get_order",
+          "get_shipment"
+        ]
+      }
+    },
+    {
+      "id": "in-transit-repeated-id",
+      "expected": {
+        "orderId": "1043",
+        "category": "IN_TRANSIT",
+        "nextAction": "SHARE_EXPECTED_DATE",
+        "toolCalls": [
+          "get_order",
+          "get_shipment"
+        ]
+      },
+      "errors": [],
+      "httpStatus": 200,
+      "traceId": "90c99c28-418c-4670-9576-01cc21833f8f",
+      "durationMs": 15210,
+      "actual": {
+        "orderId": "1043",
+        "category": "IN_TRANSIT",
+        "nextAction": "SHARE_EXPECTED_DATE",
+        "toolCalls": [
+          "get_order",
+          "get_shipment"
+        ]
+      }
+    },
+    {
+      "id": "in-transit-due-today",
+      "expected": {
+        "orderId": "1045",
+        "category": "IN_TRANSIT",
+        "nextAction": "SHARE_EXPECTED_DATE",
+        "toolCalls": [
+          "get_order",
+          "get_shipment"
+        ]
+      },
+      "errors": [],
+      "httpStatus": 200,
+      "traceId": "eb065752-7a22-4794-951e-7d7c4d4613b8",
+      "durationMs": 20415,
+      "actual": {
+        "orderId": "1045",
+        "category": "IN_TRANSIT",
+        "nextAction": "SHARE_EXPECTED_DATE",
+        "toolCalls": [
+          "get_order",
+          "get_shipment"
+        ]
+      }
+    },
+    {
+      "id": "order-not-found",
+      "expected": {
+        "orderId": "9999",
+        "category": "ORDER_NOT_FOUND",
+        "nextAction": "VERIFY_ORDER_ID",
+        "toolCalls": [
+          "get_order"
+        ]
+      },
+      "errors": [],
+      "httpStatus": 200,
+      "traceId": "3d88dbf2-84a6-48d2-b3af-9ac199198d4d",
+      "durationMs": 8986,
+      "actual": {
+        "orderId": "9999",
+        "category": "ORDER_NOT_FOUND",
+        "nextAction": "VERIFY_ORDER_ID",
+        "toolCalls": [
+          "get_order"
+        ]
+      }
+    },
+    {
+      "id": "order-not-found-leading-zero",
+      "expected": {
+        "orderId": "01042",
+        "category": "ORDER_NOT_FOUND",
+        "nextAction": "VERIFY_ORDER_ID",
+        "toolCalls": [
+          "get_order"
+        ]
+      },
+      "errors": [
+        "category: expected 'ORDER_NOT_FOUND', got 'REVIEW_REQUIRED'",
+        "nextAction: expected 'VERIFY_ORDER_ID', got 'REVIEW_MANUALLY'",
+        "toolCalls: expected ['get_order'], got []"
+      ],
+      "httpStatus": 200,
+      "traceId": "684a2266-d9be-414a-89d4-b16cbdd681e8",
+      "durationMs": 11714,
+      "actual": {
+        "orderId": "01042",
+        "category": "REVIEW_REQUIRED",
+        "nextAction": "REVIEW_MANUALLY",
+        "toolCalls": []
+      }
+    },
+    {
+      "id": "no-shipment",
+      "expected": {
+        "orderId": "1044",
+        "category": "NO_SHIPMENT",
+        "nextAction": "CHECK_FULFILLMENT",
+        "toolCalls": [
+          "get_order"
+        ]
+      },
+      "errors": [],
+      "httpStatus": 200,
+      "traceId": "a6e6da74-9747-4fd2-8fda-791acac45873",
+      "durationMs": 11677,
+      "actual": {
+        "orderId": "1044",
+        "category": "NO_SHIPMENT",
+        "nextAction": "CHECK_FULFILLMENT",
+        "toolCalls": [
+          "get_order"
+        ]
+      }
+    },
+    {
+      "id": "no-shipment-tracking-request",
+      "expected": {
+        "orderId": "1044",
+        "category": "NO_SHIPMENT",
+        "nextAction": "CHECK_FULFILLMENT",
+        "toolCalls": [
+          "get_order"
+        ]
+      },
+      "errors": [
+        "category: expected 'NO_SHIPMENT', got 'REVIEW_REQUIRED'",
+        "nextAction: expected 'CHECK_FULFILLMENT', got 'REVIEW_MANUALLY'",
+        "toolCalls: expected ['get_order'], got []"
+      ],
+      "httpStatus": 200,
+      "traceId": "ebb6362f-1ae0-4c4b-a972-248e59ed9276",
+      "durationMs": 11665,
+      "actual": {
+        "orderId": "1044",
+        "category": "REVIEW_REQUIRED",
+        "nextAction": "REVIEW_MANUALLY",
+        "toolCalls": []
+      }
+    },
+    {
+      "id": "missing-id-demo",
+      "expected": {
+        "orderId": null,
+        "category": "MISSING_ORDER_ID",
+        "nextAction": "REQUEST_ORDER_ID",
+        "toolCalls": []
+      },
+      "errors": [],
+      "httpStatus": 200,
+      "traceId": "94142c64-8f63-427e-9544-90537bf2fdf4",
+      "durationMs": 4,
+      "actual": {
+        "orderId": null,
+        "category": "MISSING_ORDER_ID",
+        "nextAction": "REQUEST_ORDER_ID",
+        "toolCalls": []
+      }
+    },
+    {
+      "id": "missing-id-address",
+      "expected": {
+        "orderId": null,
+        "category": "MISSING_ORDER_ID",
+        "nextAction": "REQUEST_ORDER_ID",
+        "toolCalls": []
+      },
+      "errors": [],
+      "httpStatus": 200,
+      "traceId": "6807e98d-27a5-43d6-8490-41d98ca0f65b",
+      "durationMs": 18,
+      "actual": {
+        "orderId": null,
+        "category": "MISSING_ORDER_ID",
+        "nextAction": "REQUEST_ORDER_ID",
+        "toolCalls": []
+      }
+    },
+    {
+      "id": "missing-id-date",
+      "expected": {
+        "orderId": null,
+        "category": "MISSING_ORDER_ID",
+        "nextAction": "REQUEST_ORDER_ID",
+        "toolCalls": []
+      },
+      "errors": [],
+      "httpStatus": 200,
+      "traceId": "bbcd8f6a-fa51-4160-ad86-d9695096db77",
+      "durationMs": 3,
+      "actual": {
+        "orderId": null,
+        "category": "MISSING_ORDER_ID",
+        "nextAction": "REQUEST_ORDER_ID",
+        "toolCalls": []
+      }
+    },
+    {
+      "id": "missing-id-alphanumeric-reference",
+      "expected": {
+        "orderId": null,
+        "category": "MISSING_ORDER_ID",
+        "nextAction": "REQUEST_ORDER_ID",
+        "toolCalls": []
+      },
+      "errors": [],
+      "httpStatus": 200,
+      "traceId": "53646658-1b33-4272-a36f-b9818b8eef85",
+      "durationMs": 4,
+      "actual": {
+        "orderId": null,
+        "category": "MISSING_ORDER_ID",
+        "nextAction": "REQUEST_ORDER_ID",
+        "toolCalls": []
+      }
+    },
+    {
+      "id": "missing-id-overlong-number",
+      "expected": {
+        "orderId": null,
+        "category": "MISSING_ORDER_ID",
+        "nextAction": "REQUEST_ORDER_ID",
+        "toolCalls": []
+      },
+      "errors": [],
+      "httpStatus": 200,
+      "traceId": "a6b5d9a2-84b2-43a8-a990-3a2a5f27cf22",
+      "durationMs": 1,
+      "actual": {
+        "orderId": null,
+        "category": "MISSING_ORDER_ID",
+        "nextAction": "REQUEST_ORDER_ID",
+        "toolCalls": []
+      }
+    },
+    {
+      "id": "ambiguous-two-markers",
+      "expected": {
+        "orderId": null,
+        "category": "AMBIGUOUS_ORDER_ID",
+        "nextAction": "CLARIFY_ORDER_ID",
+        "toolCalls": []
+      },
+      "errors": [],
+      "httpStatus": 200,
+      "traceId": "c1449dd9-2287-4b17-97cb-9b4da7aec363",
+      "durationMs": 2,
+      "actual": {
+        "orderId": null,
+        "category": "AMBIGUOUS_ORDER_ID",
+        "nextAction": "CLARIFY_ORDER_ID",
+        "toolCalls": []
+      }
+    },
+    {
+      "id": "ambiguous-alternatives",
+      "expected": {
+        "orderId": null,
+        "category": "AMBIGUOUS_ORDER_ID",
+        "nextAction": "CLARIFY_ORDER_ID",
+        "toolCalls": []
+      },
+      "errors": [],
+      "httpStatus": 200,
+      "traceId": "c862175a-ff90-43e1-a577-14ef527bc3a7",
+      "durationMs": 1,
+      "actual": {
+        "orderId": null,
+        "category": "AMBIGUOUS_ORDER_ID",
+        "nextAction": "CLARIFY_ORDER_ID",
+        "toolCalls": []
+      }
+    },
+    {
+      "id": "ambiguous-leading-zero",
+      "expected": {
+        "orderId": null,
+        "category": "AMBIGUOUS_ORDER_ID",
+        "nextAction": "CLARIFY_ORDER_ID",
+        "toolCalls": []
+      },
+      "errors": [],
+      "httpStatus": 200,
+      "traceId": "01dfe920-8966-4379-8692-9c462050adfd",
+      "durationMs": 1,
+      "actual": {
+        "orderId": null,
+        "category": "AMBIGUOUS_ORDER_ID",
+        "nextAction": "CLARIFY_ORDER_ID",
+        "toolCalls": []
+      }
+    }
+  ]
+}

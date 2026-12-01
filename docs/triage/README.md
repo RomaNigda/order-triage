@@ -98,6 +98,34 @@ curl -sS -H 'Content-Type: application/json' \
 
 Java перевіряє остаточні `category` та `nextAction` за [схемою рішення моделі](../../triage-api/src/main/resources/model-decision.schema.json) і зіставляє їх із правилами доставки. Невалідний або суперечливий висновок дає `200 REVIEW_REQUIRED`. Якщо зупинити MCP і повторити запит із номером, API поверне `503 DEPENDENCY_UNAVAILABLE`.
 
+## Перевірка якості
+
+`./mvnw verify` перевіряє обидва Java-модулі без запуску Ollama. HTTP-тести підставляють відповіді моделі та MCP, а окремий інтеграційний тест перевіряє MCP-сервер через локальний порт. GitHub Actions запускає цю перевірку на JDK 25 для pull request і кожного push до `main`. [Конфігурація CI](../../.github/workflows/ci.yml)
+
+Для оцінювання зі справжньою моделлю зберіть JAR, запустіть MCP-сервер та Ollama з моделлю `qwen3:4b` за інструкцією вище. Запустіть окремий екземпляр API на порту 8082 з фіксованою датою із файлу сценаріїв. Це дає змогу повторити випадок, коли обіцяна дата доставки збігається з поточною.
+
+```sh
+TRIAGE_EVAL_CLOCK=$(python3 -c 'import json; print(json.load(open("docs/triage/scenarios.json"))["clock"]["instant"])')
+java -jar triage-api/target/triage-api-0.0.1-SNAPSHOT.jar \
+  --server.port=8082 --server.address=127.0.0.1 \
+  --triage.clock.fixed-instant="$TRIAGE_EVAL_CLOCK" \
+  | tee /tmp/order-triage-evaluation.log
+```
+
+З кореня репозиторію в іншому терміналі запустіть оцінювання. Скрипту досить стандартної бібліотеки Python 3. Якщо зміните модель в API, передайте той самий тег у `--model` для звіту.
+
+```sh
+python3 evaluation/run.py --api-url http://127.0.0.1:8082/triage \
+  --log-file /tmp/order-triage-evaluation.log --model qwen3:4b \
+  --report /tmp/order-triage-evaluation.json
+```
+
+Скрипт звіряє HTTP-відповідь, категорію, дію та порядок MCP-викликів. Він знаходить записи в журналі за `X-Trace-Id`, показує час кожного запиту і повертає ненульовий код, якщо є невідповідності. [18 синтетичних тікетів](../../evaluation/tickets.json)
+
+Перший повний прогін від 1 грудня 2026 року з `qwen3:4b` (digest `359d7dd4bcda`) пройшов 16 із 18 тікетів, зокрема обидва демо. Для 10 тікетів, які проходять через модель, збіглися 8 результатів, а медіана часу запиту становила 14,7 с. Решта 8 тікетів пройшли з медіаною 2,5 мс. [Повний JSON-звіт](../../evaluation/baseline.json)
+
+У двох випадках API повернув `REVIEW_REQUIRED` без MCP-викликів: для замовлення `#01042` з початковим нулем та для прохання надати трек-номер замовлення `1044`. Звіт містить очікувану дію і фактичний результат для кожного з цих тікетів.
+
 ## Ручне налаштування n8n
 
 Готовий [workflow Order Triage](../../n8n/order-triage.json) можна завантажити через **Import from File** і опублікувати через **Publish**. Він використовує URL Java API для Docker Desktop. Для створення workflow вручну виконай кроки нижче.

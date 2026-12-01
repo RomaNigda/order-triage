@@ -10,7 +10,12 @@ import org.example.ordertriage.trace.TriageTrace;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.ollama.OllamaChatModel;
 import org.springframework.ai.ollama.api.OllamaChatOptions;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,9 +29,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -34,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "triage.clock.fixed-instant=2026-11-30T10:00:00Z")
 @AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
 class TriageApiTests {
@@ -77,13 +87,65 @@ class TriageApiTests {
     }
 
     @ParameterizedTest
+    @CsvSource({
+            "2026-11-29, DELIVERY_DELAYED, CONTACT_CARRIER, Обіцяна дата доставки 29.11.2026 минула",
+            "2026-11-30, IN_TRANSIT, SHARE_EXPECTED_DATE, Очікувана дата доставки 30.11.2026"
+    })
+    void returnsDecisionAndReasonBasedOnVerifiedDeliveryDate(
+            String promisedDate, String category, String action, String reason) throws Exception {
+        stubLinkedShipment(promisedDate, "{\"category\":\"%s\",\"nextAction\":\"%s\"}".formatted(category, action));
+
+        sendTicket("Де замовлення #1042?")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.orderId").value("1042"))
+                .andExpect(jsonPath("$.category").value(category))
+                .andExpect(jsonPath("$.nextAction").value(action))
+                .andExpect(jsonPath("$.reason").value(containsString(reason)));
+
+        var lookups = inOrder(mcp);
+        lookups.verify(mcp).tool("get_order");
+        lookups.verify(mcp).tool("get_shipment");
+        lookups.verifyNoMoreInteractions();
+    }
+
+    @Test
+    void returnsNotFoundAndStopsAfterLookingUpTheOrder() throws Exception {
+        stubModelAndToolListing();
+        stubTool("get_order", "orderId", "9999", Map.of("lookupStatus", "NOT_FOUND", "orderId", "9999"));
+        when(model.call(any(Prompt.class))).thenReturn(
+                toolProposal("get_order", "{\"orderId\":\"9999\"}"),
+                modelResponse(AssistantMessage.builder()
+                        .content("{\"category\":\"ORDER_NOT_FOUND\",\"nextAction\":\"VERIFY_ORDER_ID\"}").build()));
+
+        sendTicket("Де замовлення #9999?")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.orderId").value("9999"))
+                .andExpect(jsonPath("$.category").value("ORDER_NOT_FOUND"))
+                .andExpect(jsonPath("$.nextAction").value("VERIFY_ORDER_ID"));
+
+        verify(mcp).tool("get_order");
+        verify(mcp, never()).tool("get_shipment");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "not JSON",
+            "{\"category\":\"IN_TRANSIT\",\"nextAction\":\"SHARE_EXPECTED_DATE\"}"
+    })
+    void returnsManualReviewWhenTheModelDecisionCannotBeConfirmed(String modelDecision) throws Exception {
+        stubLinkedShipment("2026-11-29", modelDecision);
+
+        sendTicket("Де замовлення #1042?")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.orderId").value("1042"))
+                .andExpect(jsonPath("$.category").value("REVIEW_REQUIRED"))
+                .andExpect(jsonPath("$.nextAction").value("REVIEW_MANUALLY"));
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"Де #0042?", "ЗАМОВЛЕННЯ 0042 (#0042).", "Де замовлення #0042?"})
     void preservesLeadingZerosAndDeduplicatesRecognizedNumbers(String message) throws Exception {
-        McpSyncClient.ListSpec<McpSchema.ListToolsResult> listing = mock();
-        when(mcp.tools()).thenReturn(listing);
-        when(listing.list()).thenReturn(McpSchema.ListToolsResult.builder(List.of(
-                toolDefinition("get_order"), toolDefinition("get_shipment"))).build());
-        when(model.getOptions()).thenReturn(OllamaChatOptions.builder().build());
+        stubModelAndToolListing();
         sendTicket(message)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.orderId").value("0042"))
@@ -147,6 +209,43 @@ class TriageApiTests {
                 .contains("\"event\":\"triage_completed\"", "\"ticketId\":\"T-001\"",
                         "\"category\":\"MISSING_ORDER_ID\"", "\"status\":200", "\"toolCalls\":0", "\"durationMs\":")
                 .doesNotContain(privateText));
+    }
+
+    private void stubLinkedShipment(String promisedDate, String decision) {
+        stubModelAndToolListing();
+        stubTool("get_order", "orderId", "1042",
+                Map.of("lookupStatus", "FOUND", "orderId", "1042", "shipmentId", "S-1042"));
+        stubTool("get_shipment", "shipmentId", "S-1042", Map.of("lookupStatus", "FOUND",
+                "shipmentId", "S-1042", "status", "IN_TRANSIT", "promisedDeliveryDate", promisedDate));
+        when(model.call(any(Prompt.class))).thenReturn(
+                toolProposal("get_order", "{\"orderId\":\"1042\"}"),
+                toolProposal("get_shipment", "{\"shipmentId\":\"S-1042\"}"),
+                modelResponse(AssistantMessage.builder().content(decision).build()));
+    }
+
+    private void stubModelAndToolListing() {
+        McpSyncClient.ListSpec<McpSchema.ListToolsResult> listing = mock();
+        when(mcp.tools()).thenReturn(listing);
+        when(listing.list()).thenReturn(McpSchema.ListToolsResult.builder(List.of(
+                toolDefinition("get_order"), toolDefinition("get_shipment"))).build());
+        when(model.getOptions()).thenReturn(OllamaChatOptions.builder().build());
+    }
+
+    private void stubTool(String name, String parameter, String value, Map<String, Object> result) {
+        var tool = mock(McpSyncClient.ToolSpec.class);
+        when(mcp.tool(name)).thenReturn(tool);
+        when(tool.arguments(Map.of(parameter, value))).thenReturn(tool);
+        when(tool.call()).thenReturn(McpSchema.CallToolResult.builder().structuredContent(result).build());
+    }
+
+    private ChatResponse toolProposal(String name, String arguments) {
+        return modelResponse(AssistantMessage.builder()
+                .toolCalls(List.of(new AssistantMessage.ToolCall(name + "-call", "function", name, arguments)))
+                .build());
+    }
+
+    private ChatResponse modelResponse(AssistantMessage message) {
+        return new ChatResponse(List.of(new Generation(message)));
     }
 
     private ResultActions sendTicket(String message) throws Exception {

@@ -1,0 +1,12 @@
+**
+!.mvn/
+!.mvn/wrapper/
+!.mvn/wrapper/maven-wrapper.properties
+!mvnw
+!pom.xml
+!order-mcp-server/
+!order-mcp-server/pom.xml
+!order-mcp-server/src/**
+!triage-api/
+!triage-api/pom.xml
+!triage-api/src/**
